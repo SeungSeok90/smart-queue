@@ -84,7 +84,9 @@ export class RegistrationService {
 
     const phone = normalizePhone(input.phone);
     const protectedPhone = protectPhone(phone, this.keys);
+    // 번호별 요청 제한은 방문자 등록에만 적용
     if (
+      input.source !== 'ADMIN' &&
       !this.phoneLimiter.consume(
         Buffer.from(protectedPhone.hash).toString('hex'),
         input.clientRequestId ?? undefined,
@@ -145,7 +147,9 @@ export class RegistrationService {
       },
       waitingCount,
     );
-    if (closed) {
+    // 관리자 수동 등록은 일시중지·정원 초과 중에도 허용 (현장 담당자 판단, 2026-12-01 사용자 결정)
+    const adminOverride = input.source === 'ADMIN' && (closed === 'PAUSED' || closed === 'FULL');
+    if (closed && !adminOverride) {
       throw new AppError(
         closed === 'FULL' ? 'QUEUE_FULL' : 'REGISTRATION_CLOSED',
         CLOSED_MESSAGES[closed],
@@ -228,7 +232,10 @@ export class RegistrationService {
         toStatus: 'WAITING',
         actorType: input.source === 'ADMIN' ? 'ADMIN' : 'VISITOR',
         adminUserId: input.adminUserId ?? null,
-        detail: { source: input.source },
+        detail:
+          input.source === 'ADMIN'
+            ? { source: input.source, consent: 'VERBAL_CONFIRMED_BY_STAFF' }
+            : { source: input.source },
       },
     });
     await tx.messageOutbox.create({

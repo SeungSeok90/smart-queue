@@ -6,6 +6,7 @@ import { pinoHttp } from 'pino-http';
 import type { Logger } from 'pino';
 import type { Env } from './config/env.js';
 import type { Db } from './db/prisma.js';
+import { AdminQueueController } from './controllers/admin-queue-controller.js';
 import { AuthController } from './controllers/auth-controller.js';
 import { PublicController } from './controllers/public-controller.js';
 import { maskUrl } from './lib/logger.js';
@@ -17,6 +18,7 @@ import { AuditLogRepository } from './repositories/audit-log-repository.js';
 import { adminRoutes, authRoutes, healthRoutes, publicRoutes } from './routes/index.js';
 import { AuthService } from './services/auth-service.js';
 import { PublicEventService } from './services/public-event-service.js';
+import { QueueService } from './services/queue-service.js';
 import { RegistrationService } from './services/registration-service.js';
 import { keysFromEnv } from './lib/pii-crypto.js';
 import { PrismaSessionStore } from './session/prisma-session-store.js';
@@ -141,7 +143,8 @@ export function createApp({
   // 세션은 관리자 관련 경로에만 적용 (공개 API는 쿠키를 사용하지 않음)
   app.use(['/api/auth', '/api/admin'], sessionMiddleware, loadAdmin(users));
   app.use('/api/auth', authRoutes(authController, loginLimiter));
-  app.use('/api/admin', adminRoutes());
+  const queueService = new QueueService(db, keysFromEnv(env), registration);
+  app.use('/api/admin', adminRoutes(new AdminQueueController(queueService, env.SESSION_SECRET)));
 
   app.use('/api', apiNotFound);
   app.use(errorHandler);

@@ -159,6 +159,17 @@ POST /api/public/events/Ab3.../register
 | ------ | ----------- | ----------------------------------------------------------------------------- |
 | GET    | /api/health | DB 연결 확인. `{ status: "ok" }`만 반환 (Docker 헬스체크용, Phase 2에서 추가) |
 
+### Phase 4 구현 메모 (관리자 대기열)
+
+- 관리자 API는 운영 중(ACTIVE) 행사 1개를 대상으로 하며, 없으면 404 "운영 중인 행사가 없습니다."
+- 목록 `GET /api/admin/queue?status=ACTIVE|ALL|WAITING|CALLED|IN_PROGRESS|COMPLETED|CANCELLED&q=`
+  - 정렬: 이용 중 → 호출 중 → 대기(실제 순서) → 완료·취소(최근 변경 순)
+  - 검색 `q`: 1~5자리 숫자 = 대기번호, 4자리 = 번호 끝자리(0으로 시작하면 끝자리만), 11자리 = 전체 번호(HMAC 일치)
+- 수동 등록 `POST /api/admin/queue` 본문: `{ phone, consentConfirmed: true, clientRequestId }`. **등록 일시 중지·정원 초과 중에도 허용** (2026-12-01 사용자 결정), 행사 기간 외·종료 행사는 불가
+- 상태 변경 요청에 `expectedVersion`을 보내면 화면에서 본 상태와 다를 때 409 `STALE_STATE`
+- 미방문 처리 "계속 대기"는 별도 버튼·API 없이 그대로 두는 것으로 처리 (2026-12-01 사용자 결정)
+- 취소 시 `send_cancel_message` 설정이 켜진 경우에만 CANCELLED 메시지 작업 생성. 완료·취소 시 원본 조회 토큰 암호문 삭제
+
 ## 6. Webhook API
 
 | 메서드 | 경로                             | 설명                                                                                                         |

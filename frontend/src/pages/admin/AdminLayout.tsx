@@ -43,7 +43,7 @@ export function AdminLayout() {
           </button>
         </div>
       </header>
-      <main className="p-6">
+      <main className="mx-auto max-w-7xl p-4 md:p-6">
         <Outlet />
       </main>
     </div>

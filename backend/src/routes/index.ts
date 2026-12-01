@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { AdminQueueController } from '../controllers/admin-queue-controller.js';
 import type { AuthController } from '../controllers/auth-controller.js';
 import type { PublicController } from '../controllers/public-controller.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -27,11 +28,23 @@ export function authRoutes(ctrl: AuthController, loginLimiter: RequestHandler): 
 
 /**
  * 관리자 API 라우터
- * 모든 경로에 로그인과 CSRF 검사를 기본 적용합니다. 기능 API는 Phase 4부터 추가합니다.
+ * 모든 경로에 로그인과 CSRF 검사를 기본 적용합니다.
+ * 대기열 운영 기능은 OPERATOR 이상이면 사용할 수 있습니다. (SUPER_ADMIN 전용 기능은 Phase 7)
  */
-export function adminRoutes(): Router {
+export function adminRoutes(queue: AdminQueueController): Router {
   const r = Router();
   r.use(requireAuth, requireCsrf);
+  r.get('/dashboard', queue.dashboard);
+  r.get('/queue', queue.list);
+  r.post('/queue', queue.manualRegister);
+  r.post('/queue/call-next', queue.callNext);
+  r.post('/queue/:id/recall', queue.recall);
+  r.post('/queue/:id/start', queue.start);
+  r.post('/queue/:id/complete', queue.complete);
+  r.post('/queue/:id/move-to-end', queue.moveToEnd);
+  r.post('/queue/:id/cancel', queue.cancel);
+  r.patch('/queue/:id/phone', queue.updatePhone);
+  r.patch('/events/current/registration', queue.setRegistration);
   return r;
 }
 
