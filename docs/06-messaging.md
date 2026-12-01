@@ -6,23 +6,23 @@
 type Channel = 'ALIMTALK' | 'SMS' | 'LMS';
 
 interface SendRequest {
-  idempotencyKey: string;     // outbox.idempotency_key
-  to: string;                 // 정규화된 번호 (메모리에서만 사용, 로그 금지)
-  templateCode?: string;      // 알림톡
+  idempotencyKey: string; // outbox.idempotency_key
+  to: string; // 정규화된 번호 (메모리에서만 사용, 로그 금지)
+  templateCode?: string; // 알림톡
   variables?: Record<string, string>;
   buttons?: unknown;
-  fallbackText?: string;      // 업체 자동 대체발송용
-  smsText?: string;           // 자체 대체발송용
+  fallbackText?: string; // 업체 자동 대체발송용
+  smsText?: string; // 자체 대체발송용
 }
 
 interface SendResult {
-  outcome: 'ACCEPTED' | 'REJECTED' | 'UNKNOWN';  // 접수 결과일 뿐 최종 결과가 아님
+  outcome: 'ACCEPTED' | 'REJECTED' | 'UNKNOWN'; // 접수 결과일 뿐 최종 결과가 아님
   providerMessageId?: string;
   errorCode?: string;
 }
 
 interface StatusResult {
-  status: InternalStatus;      // 업체 코드를 변환한 내부 상태
+  status: InternalStatus; // 업체 코드를 변환한 내부 상태
   providerCode: string;
   channel: Channel;
 }
@@ -32,7 +32,10 @@ interface MessageProvider {
   readonly capabilities: { autoFallback: boolean; lookupByIdempotencyKey: boolean };
   sendAlimtalk(req: SendRequest): Promise<SendResult>;
   sendSms(req: SendRequest): Promise<SendResult>;
-  getMessageStatus(ref: { providerMessageId?: string; idempotencyKey: string }): Promise<StatusResult | null>;
+  getMessageStatus(ref: {
+    providerMessageId?: string;
+    idempotencyKey: string;
+  }): Promise<StatusResult | null>;
   handleWebhook(headers: Record<string, string>, rawBody: Buffer): Promise<WebhookEvent[]>; // 서명 검증 포함
 }
 ```
@@ -44,35 +47,36 @@ interface MessageProvider {
 
 실제 발송 없이 시나리오를 설정할 수 있습니다(`system_settings.message.mockScenario`). 번호 끝자리로 시나리오를 고정하는 기능은 테스트 코드 전용입니다.
 
-| 시나리오 | 동작 |
-|---|---|
-| SUCCESS | 접수 → 1초 뒤 ALIMTALK_SUCCESS |
-| ALIMTALK_FAIL_SMS_OK | 알림톡 실패 → 대체 SMS 성공 |
-| ALL_FAIL | 알림톡 실패 → SMS 실패 |
-| TIMEOUT | 요청이 타임아웃 (결과 불명확) |
-| DELAYED | 접수 후 최종 결과를 N초 뒤에 반환 |
-| WEBHOOK_DUP | 같은 웹훅을 2번 보냄 |
-| WEBHOOK_REORDER | 성공 웹훅을 먼저, 이전 단계 웹훅을 나중에 보냄 |
+| 시나리오             | 동작                                           |
+| -------------------- | ---------------------------------------------- |
+| SUCCESS              | 접수 → 1초 뒤 ALIMTALK_SUCCESS                 |
+| ALIMTALK_FAIL_SMS_OK | 알림톡 실패 → 대체 SMS 성공                    |
+| ALL_FAIL             | 알림톡 실패 → SMS 실패                         |
+| TIMEOUT              | 요청이 타임아웃 (결과 불명확)                  |
+| DELAYED              | 접수 후 최종 결과를 N초 뒤에 반환              |
+| WEBHOOK_DUP          | 같은 웹훅을 2번 보냄                           |
+| WEBHOOK_REORDER      | 성공 웹훅을 먼저, 이전 단계 웹훅을 나중에 보냄 |
 
 Mock은 자기 엔드포인트로 웹훅을 보내 실제 경로까지 함께 시험합니다.
 
 ## 3. 발송 상태
 
-| 상태 | 순위 | 최종 여부 | 의미 |
-|---|---|---|---|
-| PENDING | 0 | | 생성됨, 처리 대기 |
-| PROCESSING | 1 | | 워커가 처리 중 |
-| ACCEPTED | 2 | | 업체 접수 완료 (최종 결과 대기) |
-| UNKNOWN | 2 | | 요청 결과를 알 수 없음 → 조회 또는 관리자 확인 |
-| ALIMTALK_FAILED | 3 | | 알림톡 최종 실패 확인 |
-| SMS_PENDING | 4 | | 대체 문자 접수·대기 |
-| ALIMTALK_SUCCESS | 9 | ✔ | |
-| SMS_SUCCESS | 9 | ✔ | |
-| SMS_FAILED | 9 | ✔ | 알림톡과 문자 모두 실패 → 관리자 화면에 경고 |
-| FAILED | 9 | ✔ | 발송 불가 (설정 오류, 상한 초과 등) |
-| SKIPPED | 9 | ✔ | 재검증 결과 불필요해서 발송하지 않음 **[추가 제안]** |
+| 상태             | 순위 | 최종 여부 | 의미                                                 |
+| ---------------- | ---- | --------- | ---------------------------------------------------- |
+| PENDING          | 0    |           | 생성됨, 처리 대기                                    |
+| PROCESSING       | 1    |           | 워커가 처리 중                                       |
+| ACCEPTED         | 2    |           | 업체 접수 완료 (최종 결과 대기)                      |
+| UNKNOWN          | 2    |           | 요청 결과를 알 수 없음 → 조회 또는 관리자 확인       |
+| ALIMTALK_FAILED  | 3    |           | 알림톡 최종 실패 확인                                |
+| SMS_PENDING      | 4    |           | 대체 문자 접수·대기                                  |
+| ALIMTALK_SUCCESS | 9    | ✔         |                                                      |
+| SMS_SUCCESS      | 9    | ✔         |                                                      |
+| SMS_FAILED       | 9    | ✔         | 알림톡과 문자 모두 실패 → 관리자 화면에 경고         |
+| FAILED           | 9    | ✔         | 발송 불가 (설정 오류, 상한 초과 등)                  |
+| SKIPPED          | 9    | ✔         | 재검증 결과 불필요해서 발송하지 않음 **[추가 제안]** |
 
 **역행 방지 규칙**: `UPDATE … SET status=?, status_rank=? WHERE id=? AND status_rank < ?`
+
 - 최종 상태(순위 9)는 바뀌지 않습니다.
 - 웹훅이 늦게 오거나 순서가 바뀌어도 이전 단계로 돌아가지 않습니다.
 - 예외: 관리자가 UNKNOWN 건을 처리할 때는 이력을 남기고 직접 반영합니다.
@@ -105,12 +109,12 @@ Mock은 자기 엔드포인트로 웹훅을 보내 실제 경로까지 함께 �
 
 ## 5. 발송 직전 재검증
 
-| 메시지 | 발송 조건 (하나라도 어긋나면 SKIPPED) |
-|---|---|
-| REGISTERED | 대기 건이 활성 상태 |
+| 메시지            | 발송 조건 (하나라도 어긋나면 SKIPPED)                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------- |
+| REGISTERED        | 대기 건이 활성 상태                                                                               |
 | CALLED / RECALLED | 상태가 CALLED이고 `call_count == expect_call_count` (그 사이 맨 뒤로 이동, 취소, 재호출이 없었음) |
-| CANCELLED | 상태가 CANCELLED |
-| 공통 | `phone_hash == expect_phone_hash` (번호가 바뀌지 않음), 행사 ACTIVE, 개인정보 미파기 |
+| CANCELLED         | 상태가 CANCELLED                                                                                  |
+| 공통              | `phone_hash == expect_phone_hash` (번호가 바뀌지 않음), 행사 ACTIVE, 개인정보 미파기              |
 
 ## 6. 중복 발송 방지 장치
 
@@ -122,12 +126,12 @@ Mock은 자기 엔드포인트로 웹훅을 보내 실제 경로까지 함께 �
 
 ## 7. 워커 재시작 시 복구
 
-| 재시작 시점의 상태 | 처리 |
-|---|---|
-| PROCESSING, lease 만료, request_sent_at 없음 | PENDING으로 되돌림 (아직 보내지 않았으므로 안전) |
-| PROCESSING, lease 만료, request_sent_at 있음 | UNKNOWN → 조회 API로 확인 |
-| ACCEPTED, SMS_PENDING | 조회 대상에 계속 포함 |
-| UNKNOWN 상태로 10분 경과, 조회 불가 | needs_review=true → 관리자 화면에 "발송 확인 필요" |
+| 재시작 시점의 상태                           | 처리                                               |
+| -------------------------------------------- | -------------------------------------------------- |
+| PROCESSING, lease 만료, request_sent_at 없음 | PENDING으로 되돌림 (아직 보내지 않았으므로 안전)   |
+| PROCESSING, lease 만료, request_sent_at 있음 | UNKNOWN → 조회 API로 확인                          |
+| ACCEPTED, SMS_PENDING                        | 조회 대상에 계속 포함                              |
+| UNKNOWN 상태로 10분 경과, 조회 불가          | needs_review=true → 관리자 화면에 "발송 확인 필요" |
 
 ## 8. 웹훅
 
@@ -138,13 +142,13 @@ Mock은 자기 엔드포인트로 웹훅을 보내 실제 경로까지 함께 �
 
 ## 9. 템플릿과 변수
 
-| 변수 | 소스 |
-|---|---|
-| 행사명 | events.name |
-| 체험부스명 | events.booth_name |
-| 대기번호 | ticket_number |
-| 앞 대기 인원 | 발송 시점 계산 |
-| 예상 대기시간 | 발송 시점 계산 |
+| 변수          | 소스                                                                  |
+| ------------- | --------------------------------------------------------------------- |
+| 행사명        | events.name                                                           |
+| 체험부스명    | events.booth_name                                                     |
+| 대기번호      | ticket_number                                                         |
+| 앞 대기 인원  | 발송 시점 계산                                                        |
+| 예상 대기시간 | 발송 시점 계산                                                        |
 | 대기 현황 URL | `{PUBLIC_BASE_URL}/queue/{원본 토큰}` (public_token_encrypted 복호화) |
 
 - 알림톡은 **승인된 템플릿 코드와 변수 구조 그대로** 보냅니다. 본문을 임의로 바꾸지 않으며, 설정 화면에서는 승인 본문을 읽기 전용으로 보여줍니다.
@@ -153,11 +157,11 @@ Mock은 자기 엔드포인트로 웹훅을 보내 실제 경로까지 함께 �
 
 ## 10. 발송 모드
 
-| 모드 | 동작 |
-|---|---|
-| MOCK (기본) | MockProvider만 사용 |
-| TEST | 실제 업체로 보내되, 허용된 테스트 번호에게만 발송하고 나머지는 FAILED(TEST_MODE_BLOCKED) |
-| LIVE | 실제 발송. 환경변수 `MESSAGE_LIVE_ALLOWED=true` + SUPER_ADMIN 비밀번호 재확인 + 감사 로그가 모두 있어야 켜짐 |
+| 모드        | 동작                                                                                                         |
+| ----------- | ------------------------------------------------------------------------------------------------------------ |
+| MOCK (기본) | MockProvider만 사용                                                                                          |
+| TEST        | 실제 업체로 보내되, 허용된 테스트 번호에게만 발송하고 나머지는 FAILED(TEST_MODE_BLOCKED)                     |
+| LIVE        | 실제 발송. 환경변수 `MESSAGE_LIVE_ALLOWED=true` + SUPER_ADMIN 비밀번호 재확인 + 감사 로그가 모두 있어야 켜짐 |
 
 API Key, Secret, 발신번호, 발신 프로필 키는 **환경변수에만** 둡니다. 설정 화면에서는 "설정됨/미설정" 여부만 보여줍니다.
 

@@ -1,0 +1,16 @@
+@import 'tailwindcss';
+
+@theme {
+  /* 행사별 메인 컬러 (Phase 7에서 행사 설정값으로 덮어씀) */
+  --color-brand: #1d4ed8;
+  --color-brand-dark: #1e3a8a;
+  --font-sans:
+    system-ui, -apple-system, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR',
+    sans-serif;
+}
+
+html,
+body {
+  background-color: #f8fafc;
+  color: #0f172a;
+}

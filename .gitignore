@@ -22,3 +22,6 @@ test-results/
 Thumbs.db
 .vscode/
 .idea/
+
+# Prisma 생성 코드 (npm install 시 자동 생성)
+backend/src/generated/

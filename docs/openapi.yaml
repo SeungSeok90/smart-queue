@@ -81,7 +81,20 @@ components:
       enum: [KIOSK, MOBILE, ADMIN]
     MessageStatus:
       type: string
-      enum: [PENDING, PROCESSING, ACCEPTED, ALIMTALK_SUCCESS, ALIMTALK_FAILED, SMS_PENDING, SMS_SUCCESS, SMS_FAILED, UNKNOWN, FAILED, SKIPPED]
+      enum:
+        [
+          PENDING,
+          PROCESSING,
+          ACCEPTED,
+          ALIMTALK_SUCCESS,
+          ALIMTALK_FAILED,
+          SMS_PENDING,
+          SMS_SUCCESS,
+          SMS_FAILED,
+          UNKNOWN,
+          FAILED,
+          SKIPPED,
+        ]
     PublicEvent:
       type: object
       properties:
@@ -367,7 +380,12 @@ paths:
       security: [{ sessionCookie: [] }]
       parameters:
         - { name: status, in: query, schema: { $ref: '#/components/schemas/QueueStatus' } }
-        - { name: q, in: query, description: 대기번호 또는 번호 끝 4자리 이상, schema: { type: string } }
+        - {
+            name: q,
+            in: query,
+            description: 대기번호 또는 번호 끝 4자리 이상,
+            schema: { type: string },
+          }
       responses:
         '200':
           description: 대기열 (실제 순서 기준 정렬)
@@ -479,7 +497,11 @@ paths:
       tags: [admin]
       security: [{ sessionCookie: [] }]
       parameters:
-        - { name: type, in: query, schema: { type: string, enum: [REGISTERED, CALLED, RECALLED, CANCELLED] } }
+        - {
+            name: type,
+            in: query,
+            schema: { type: string, enum: [REGISTERED, CALLED, RECALLED, CANCELLED] },
+          }
         - { name: status, in: query, schema: { $ref: '#/components/schemas/MessageStatus' } }
       responses:
         '200': { description: 발송 내역 (마스킹) }
@@ -506,9 +528,19 @@ paths:
       summary: 엑셀 다운로드 (SUPER_ADMIN)
       security: [{ sessionCookie: [] }]
       parameters:
-        - { name: type, in: query, required: true, schema: { type: string, enum: [queue, messages] } }
+        - {
+            name: type,
+            in: query,
+            required: true,
+            schema: { type: string, enum: [queue, messages] },
+          }
         - { name: unmasked, in: query, schema: { type: boolean, default: false } }
-        - { name: reason, in: query, description: unmasked=true일 때 필수, schema: { type: string } }
+        - {
+            name: reason,
+            in: query,
+            description: unmasked=true일 때 필수,
+            schema: { type: string },
+          }
       responses:
         '200':
           description: xlsx 파일

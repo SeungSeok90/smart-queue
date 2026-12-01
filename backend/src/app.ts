@@ -1,0 +1,121 @@
+import './session/types.js';
+import express, { type Express } from 'express';
+import session from 'express-session';
+import helmet from 'helmet';
+import { pinoHttp } from 'pino-http';
+import type { Logger } from 'pino';
+import type { Env } from './config/env.js';
+import type { Db } from './db/prisma.js';
+import { AuthController } from './controllers/auth-controller.js';
+import { maskUrl } from './lib/logger.js';
+import { loadAdmin } from './middleware/auth.js';
+import { apiNotFound, errorHandler } from './middleware/error-handler.js';
+import { createIpRateLimiter } from './middleware/rate-limit.js';
+import { AdminUserRepository } from './repositories/admin-user-repository.js';
+import { AuditLogRepository } from './repositories/audit-log-repository.js';
+import { adminRoutes, authRoutes, healthRoutes } from './routes/index.js';
+import { AuthService } from './services/auth-service.js';
+import { PrismaSessionStore } from './session/prisma-session-store.js';
+
+export interface AppDeps {
+  env: Env;
+  db: Db;
+  logger: Logger;
+  /** 로그인 API의 IP당 15분 요청 한도 (기본 50) */
+  loginRateLimit?: number;
+}
+
+export interface AppInstance {
+  app: Express;
+  sessionStore: PrismaSessionStore;
+  sessionCookieName: string;
+}
+
+export function createApp({ env, db, logger, loginRateLimit = 50 }: AppDeps): AppInstance {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', env.TRUST_PROXY);
+
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: (req, res) => {
+        const id = crypto.randomUUID();
+        res.setHeader('X-Request-Id', id);
+        return id;
+      },
+      serializers: {
+        req: (req: { id: string; method: string; url: string }) => ({
+          id: req.id,
+          method: req.method,
+          url: maskUrl(req.url),
+        }),
+        res: (res: { statusCode: number }) => ({ statusCode: res.statusCode }),
+      },
+      customLogLevel: (_req, res, err) =>
+        err || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info',
+    }),
+  );
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+      },
+      referrerPolicy: { policy: 'no-referrer' },
+      strictTransportSecurity: env.NODE_ENV === 'production',
+    }),
+  );
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+  app.use(express.json({ limit: '100kb' }));
+
+  const users = new AdminUserRepository(db);
+  const audit = new AuditLogRepository(db);
+  const authService = new AuthService(users, audit, {
+    maxFailures: env.LOGIN_MAX_FAILURES,
+    lockMinutes: env.LOGIN_LOCK_MINUTES,
+  });
+
+  // 운영(HTTPS)에서는 __Host- 접두사로 쿠키 범위를 엄격히 제한
+  const sessionCookieName = env.COOKIE_SECURE ? '__Host-sq_sid' : 'sq_sid';
+  const idleMs = env.SESSION_IDLE_HOURS * 3_600_000;
+  const sessionStore = new PrismaSessionStore(db, idleMs, env.SESSION_ABSOLUTE_HOURS * 3_600_000);
+  const sessionMiddleware = session({
+    name: sessionCookieName,
+    secret: env.SESSION_SECRET,
+    store: sessionStore,
+    resave: false,
+    saveUninitialized: false,
+    rolling: true,
+    unset: 'destroy',
+    cookie: {
+      httpOnly: true,
+      secure: env.COOKIE_SECURE,
+      sameSite: 'strict',
+      path: '/',
+      maxAge: idleMs,
+    },
+  });
+
+  const authController = new AuthController(
+    authService,
+    audit,
+    env.SESSION_SECRET,
+    sessionCookieName,
+  );
+  const loginLimiter = createIpRateLimiter({ windowMs: 15 * 60_000, limit: loginRateLimit });
+
+  app.use('/api/health', healthRoutes(db));
+  // 세션은 관리자 관련 경로에만 적용 (공개 API는 쿠키를 사용하지 않음)
+  app.use(['/api/auth', '/api/admin'], sessionMiddleware, loadAdmin(users));
+  app.use('/api/auth', authRoutes(authController, loginLimiter));
+  app.use('/api/admin', adminRoutes());
+
+  app.use('/api', apiNotFound);
+  app.use(errorHandler);
+
+  return { app, sessionStore, sessionCookieName };
+}

@@ -1,0 +1,155 @@
+# Smart Queue System
+
+행사장 체험부스(타로, 포토부스 등)를 위한 **웹 기반 실시간 대기 등록 및 순차 호출 시스템**입니다.
+앱 설치 없이 태블릿·스마트폰·PC 브라우저에서 사용합니다.
+
+- 설계 문서: [docs/](docs/README.md)
+- 진행 상태: **Phase 2 (기본 개발 환경 + 관리자 로그인) 완료**
+
+| 단계 | 내용                                        | 상태    |
+| ---- | ------------------------------------------- | ------- |
+| 1    | 요구사항 분석 및 설계                       | ✅ 완료 |
+| 2    | 기본 개발 환경, DB, 관리자 인증             | ✅ 완료 |
+| 3    | 방문자 등록 (태블릿·모바일)                 | 예정    |
+| 4    | 관리자 운영 (호출·확인·완료 등)             | 예정    |
+| 5    | 실시간 대기 현황                            | 예정    |
+| 6    | 메시지 발송 (Mock → 업체 확정 후 실제 연동) | 예정    |
+| 7    | 행사 환경 설정, QR, 엑셀                    | 예정    |
+| 8    | 통합 테스트 및 보안 점검                    | 예정    |
+| 9    | 배포 및 운영 문서                           | 예정    |
+
+## 구성
+
+```
+smart-queue/
+├─ shared/     프론트·백엔드 공용 코드 (전화번호 규칙, API 형식, 입력 검증)
+├─ backend/    Express + Prisma(MySQL) API 서버
+│  ├─ prisma/        DB 스키마와 마이그레이션
+│  ├─ scripts/       관리자 계정 생성 명령어
+│  ├─ src/           config · controllers · services · repositories · middleware · routes …
+│  └─ tests/         자동 테스트 (실제 MySQL 사용)
+├─ frontend/   React + Vite + Tailwind CSS 화면
+├─ docker/     Docker 이미지 정의
+├─ docs/       설계 문서
+├─ .env.example
+└─ docker-compose.yml   (개발 환경)
+```
+
+사용 기술: Node.js 22, TypeScript 6, React 19, Vite 8, Tailwind CSS 4, Express 5, Prisma 7, MySQL 8.0, Zod 4, Argon2id, Vitest
+
+## 로컬 개발 환경
+
+### 준비물
+
+- Node.js 22.12 이상
+- MySQL 8.0 (직접 설치하거나 Docker 사용)
+
+### 방법 A. Docker로 실행
+
+```bash
+cp .env.example .env
+```
+
+`.env`의 `CHANGE_ME` 값과 빈 키를 채웁니다. 키는 아래 명령으로 하나씩 만듭니다.
+
+```bash
+openssl rand -base64 32
+```
+
+```bash
+docker compose up --build
+```
+
+- 화면: http://localhost:5173/admin/login
+- API: http://localhost:4000/api/health
+
+> Docker 구성은 작성만 되어 있고, 개발 작업 공간에서 Docker를 실행할 수 없어 아직 실제로 띄워 보지 않았습니다. 처음 실행할 때 문제가 있으면 알려 주십시오.
+
+### 방법 B. 직접 실행 (MySQL이 이미 있는 경우)
+
+1. MySQL에 데이터베이스와 사용자를 만듭니다.
+
+```sql
+CREATE DATABASE smart_queue CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER 'sq'@'localhost' IDENTIFIED BY '비밀번호';
+GRANT ALL ON smart_queue.* TO 'sq'@'localhost';
+```
+
+2. 설치 및 설정
+
+```bash
+npm install
+```
+
+```bash
+cp .env.example .env
+```
+
+`.env`의 `DATABASE_URL`과 각 키를 채웁니다.
+
+3. DB 테이블 생성
+
+```bash
+npm run db:deploy
+```
+
+4. 실행 (터미널 두 개)
+
+```bash
+npm run dev:backend
+```
+
+```bash
+npm run dev:frontend
+```
+
+## 관리자 계정 만들기
+
+고정된 초기 비밀번호는 없습니다. 아래 명령을 실행하면 비밀번호를 화면에 보이지 않게 두 번 입력받습니다.
+
+```bash
+npm run admin:create -- --username admin --name "운영 책임자" --role SUPER_ADMIN
+```
+
+- `--role`: `SUPER_ADMIN`(최고관리자) 또는 `OPERATOR`(운영 담당자, 기본값)
+- 비밀번호 규칙: 10자 이상, 영문과 숫자 포함
+- 자동화 스크립트에서는 `--password-stdin` 옵션으로 표준입력에서 비밀번호를 읽을 수 있습니다.
+
+## 테스트
+
+테스트는 `smart_queue_test` 데이터베이스만 사용합니다. (다른 DB 이름이면 실행을 거부합니다.)
+
+```sql
+CREATE DATABASE smart_queue_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+GRANT ALL ON smart_queue_test.* TO 'sq'@'localhost';
+```
+
+기본 접속 주소와 다르면 `TEST_DATABASE_URL` 환경변수로 지정합니다.
+
+```bash
+npm test
+```
+
+그 밖의 검사 명령:
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm run lint
+```
+
+```bash
+npm run format:check
+```
+
+## 보안 관련 기본 동작
+
+- 관리자 비밀번호: Argon2id 해시로 저장
+- 세션: DB 저장(서버 재시작 후에도 유지), 세션 ID는 해시로만 저장, 비활동 8시간·절대 24시간 만료
+- 쿠키: `HttpOnly`, `SameSite=Strict`, 운영 환경에서 `Secure` + `__Host-` 접두사
+- CSRF: 상태 변경 요청에 `X-CSRF-Token` 헤더 필수
+- 로그인 5회 실패 시 15분 잠금, IP 기준 요청 제한
+- 로그에서 비밀번호·쿠키·토큰·전화번호 자동 제거
+- 필수 환경변수가 없거나 잘못되면 서버가 시작되지 않음

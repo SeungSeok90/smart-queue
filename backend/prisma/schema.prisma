@@ -1,0 +1,397 @@
+// Smart Queue System — 데이터베이스 스키마
+// 설계 문서: docs/03-database.md
+// 모든 시각은 UTC DATETIME(3)로 저장하고 화면에서 Asia/Seoul로 변환합니다.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  runtime             = "nodejs"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ─────────────────────────────── Enums ───────────────────────────────
+
+enum EventStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+}
+
+enum QueueStatus {
+  WAITING
+  CALLED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum RegistrationSource {
+  KIOSK
+  MOBILE
+  ADMIN
+}
+
+enum CancelReason {
+  VISITOR
+  NO_SHOW
+  ADMIN
+  EVENT_CLOSED
+}
+
+enum HistoryAction {
+  REGISTER
+  CALL
+  RECALL
+  START
+  COMPLETE
+  MOVE_TO_END
+  CANCEL
+  PHONE_UPDATE
+  RESEND_LINK
+}
+
+enum ActorType {
+  VISITOR
+  ADMIN
+  SYSTEM
+}
+
+enum MessageType {
+  REGISTERED
+  CALLED
+  RECALLED
+  CANCELLED
+}
+
+enum MessageTrigger {
+  AUTO
+  MANUAL
+}
+
+enum MessageStatus {
+  PENDING
+  PROCESSING
+  ACCEPTED
+  ALIMTALK_SUCCESS
+  ALIMTALK_FAILED
+  SMS_PENDING
+  SMS_SUCCESS
+  SMS_FAILED
+  UNKNOWN
+  FAILED
+  SKIPPED
+}
+
+enum MessageChannel {
+  ALIMTALK
+  SMS
+  LMS
+}
+
+enum FallbackMode {
+  PROVIDER
+  SELF
+  NONE
+}
+
+enum MessageLogKind {
+  REQUEST
+  RESPONSE
+  WEBHOOK
+  POLL
+  INTERNAL
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  OPERATOR
+}
+
+// ─────────────────────────────── Tables ───────────────────────────────
+
+/// 행사 및 대기열 제어 레코드 (호출·번호 발급 시 FOR UPDATE 잠금 대상)
+model Event {
+  id                           Int         @id @default(autoincrement())
+  publicId                     String      @unique @map("public_id") @db.Char(22)
+  name                         String      @db.VarChar(100)
+  boothName                    String      @map("booth_name") @db.VarChar(100)
+  startsAt                     DateTime    @map("starts_at") @db.DateTime(3)
+  endsAt                       DateTime    @map("ends_at") @db.DateTime(3)
+  status                       EventStatus @default(DRAFT)
+  /// ACTIVE일 때 1, 그 외 NULL — 활성 행사 1개를 DB 수준에서 보장
+  activeMarker                 Int?        @unique @map("active_marker") @db.TinyInt
+  registrationEnabled          Boolean     @default(true) @map("registration_enabled")
+  ticketStartNumber            Int         @default(1) @map("ticket_start_number")
+  nextTicketNumber             Int         @default(1) @map("next_ticket_number")
+  nextQueuePosition            Int         @default(1) @map("next_queue_position")
+  averageServiceMinutes        Int         @default(5) @map("average_service_minutes") @db.SmallInt
+  maxWaitingCount              Int         @default(300) @map("max_waiting_count")
+  allowReregisterAfterComplete Boolean     @default(true) @map("allow_reregister_after_complete")
+  allowReregisterAfterCancel   Boolean     @default(true) @map("allow_reregister_after_cancel")
+  kioskResetSeconds            Int         @default(5) @map("kiosk_reset_seconds") @db.SmallInt
+  sendCancelMessage            Boolean     @default(false) @map("send_cancel_message")
+  maxMessagesPerEvent          Int         @default(3000) @map("max_messages_per_event")
+  maxRecallsPerEntry           Int         @default(3) @map("max_recalls_per_entry") @db.SmallInt
+  logoPath                     String?     @map("logo_path") @db.VarChar(255)
+  backgroundPath               String?     @map("background_path") @db.VarChar(255)
+  primaryColor                 String      @default("#1D4ED8") @map("primary_color") @db.Char(7)
+  noticeText                   String      @default("") @map("notice_text") @db.VarChar(500)
+  consentVersion               String      @default("") @map("consent_version") @db.VarChar(20)
+  consentText                  String?     @map("consent_text") @db.Text
+  retentionDays                Int         @default(30) @map("retention_days") @db.SmallInt
+  closedAt                     DateTime?   @map("closed_at") @db.DateTime(3)
+  purgedAt                     DateTime?   @map("purged_at") @db.DateTime(3)
+  createdAt                    DateTime    @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt                    DateTime    @updatedAt @map("updated_at") @db.DateTime(3)
+
+  queueEntries     QueueEntry[]
+  queueHistories   QueueHistory[]
+  messageOutbox    MessageOutbox[]
+  messageTemplates MessageTemplate[]
+  consentLogs      ConsentLog[]
+
+  @@map("events")
+}
+
+/// 대기 등록 건
+model QueueEntry {
+  id                   Int                @id @default(autoincrement())
+  eventId              Int                @map("event_id")
+  ticketNumber         Int                @map("ticket_number")
+  queuePosition        Int                @map("queue_position")
+  phoneEncrypted       Bytes?             @map("phone_encrypted") @db.VarBinary(128)
+  phoneKeyVersion      Int                @default(1) @map("phone_key_version") @db.TinyInt
+  phoneHash            Bytes?             @map("phone_hash") @db.Binary(32)
+  phoneLast4           String?            @map("phone_last4") @db.Char(4)
+  /// 활성(WAITING/CALLED/IN_PROGRESS)일 때 phone_hash, 종료 시 NULL
+  activeDedupKey       Bytes?             @map("active_dedup_key") @db.Binary(32)
+  publicTokenHash      Bytes              @unique(map: "uq_token") @map("public_token_hash") @db.Binary(32)
+  publicTokenEncrypted Bytes?             @map("public_token_encrypted") @db.VarBinary(128)
+  clientRequestId      String?            @map("client_request_id") @db.Char(36)
+  registrationSource   RegistrationSource @map("registration_source")
+  status               QueueStatus        @default(WAITING)
+  callCount            Int                @default(0) @map("call_count") @db.SmallInt
+  registeredAt         DateTime           @map("registered_at") @db.DateTime(3)
+  calledAt             DateTime?          @map("called_at") @db.DateTime(3)
+  lastCalledAt         DateTime?          @map("last_called_at") @db.DateTime(3)
+  startedAt            DateTime?          @map("started_at") @db.DateTime(3)
+  completedAt          DateTime?          @map("completed_at") @db.DateTime(3)
+  cancelledAt          DateTime?          @map("cancelled_at") @db.DateTime(3)
+  cancelReason         CancelReason?      @map("cancel_reason")
+  cancelNote           String?            @map("cancel_note") @db.VarChar(200)
+  version              Int                @default(0)
+  createdAt            DateTime           @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt            DateTime           @updatedAt @map("updated_at") @db.DateTime(3)
+
+  event         Event           @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  histories     QueueHistory[]
+  messageOutbox MessageOutbox[]
+  consentLog    ConsentLog?
+
+  @@unique([eventId, ticketNumber], map: "uq_ticket")
+  @@unique([eventId, activeDedupKey], map: "uq_active_phone")
+  @@unique([eventId, queuePosition], map: "uq_position")
+  @@unique([eventId, clientRequestId], map: "uq_request")
+  @@index([eventId, status, queuePosition], map: "ix_queue")
+  @@index([eventId, phoneHash], map: "ix_phone")
+  @@map("queue_entries")
+}
+
+/// 대기열 상태 변경 이력
+model QueueHistory {
+  id           Int            @id @default(autoincrement())
+  eventId      Int            @map("event_id")
+  queueEntryId Int            @map("queue_entry_id")
+  action       HistoryAction
+  fromStatus   QueueStatus?   @map("from_status")
+  toStatus     QueueStatus?   @map("to_status")
+  actorType    ActorType      @map("actor_type")
+  adminUserId  Int?           @map("admin_user_id")
+  detail       Json?
+  createdAt    DateTime       @default(now()) @map("created_at") @db.DateTime(3)
+
+  event      Event      @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  queueEntry QueueEntry @relation(fields: [queueEntryId], references: [id], onDelete: Cascade)
+  adminUser  AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
+
+  @@index([queueEntryId, createdAt])
+  @@index([eventId, createdAt])
+  @@map("queue_histories")
+}
+
+/// 메시지 발송 작업 (Transactional Outbox)
+model MessageOutbox {
+  id                 Int            @id @default(autoincrement())
+  eventId            Int            @map("event_id")
+  queueEntryId       Int            @map("queue_entry_id")
+  messageType        MessageType    @map("message_type")
+  idempotencyKey     String         @unique @map("idempotency_key") @db.VarChar(64)
+  trigger            MessageTrigger
+  requestedBy        Int?           @map("requested_by")
+  status             MessageStatus  @default(PENDING)
+  statusRank         Int            @default(0) @map("status_rank") @db.TinyInt
+  expectCallCount    Int?           @map("expect_call_count") @db.SmallInt
+  expectPhoneHash    Bytes?         @map("expect_phone_hash") @db.Binary(32)
+  channel            MessageChannel @default(ALIMTALK)
+  fallbackMode       FallbackMode   @default(NONE) @map("fallback_mode")
+  provider           String         @db.VarChar(30)
+  providerMessageId  String?        @map("provider_message_id") @db.VarChar(100)
+  providerFallbackId String?        @map("provider_fallback_id") @db.VarChar(100)
+  attemptCount       Int            @default(0) @map("attempt_count") @db.SmallInt
+  nextAttemptAt      DateTime       @default(now()) @map("next_attempt_at") @db.DateTime(3)
+  lockedBy           String?        @map("locked_by") @db.VarChar(64)
+  leaseUntil         DateTime?      @map("lease_until") @db.DateTime(3)
+  requestSentAt      DateTime?      @map("request_sent_at") @db.DateTime(3)
+  lastErrorCode      String?        @map("last_error_code") @db.VarChar(64)
+  needsReview        Boolean        @default(false) @map("needs_review")
+  createdAt          DateTime       @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.DateTime(3)
+  finalizedAt        DateTime?      @map("finalized_at") @db.DateTime(3)
+
+  event      Event        @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  queueEntry QueueEntry   @relation(fields: [queueEntryId], references: [id], onDelete: Cascade)
+  requester  AdminUser?   @relation(fields: [requestedBy], references: [id], onDelete: SetNull)
+  logs       MessageLog[]
+
+  @@index([status, nextAttemptAt])
+  @@index([eventId, createdAt])
+  @@index([queueEntryId])
+  @@index([provider, providerMessageId])
+  @@map("message_outbox")
+}
+
+/// 발송 업체와 주고받은 기록 (개인정보 제거본)
+model MessageLog {
+  id                 Int             @id @default(autoincrement())
+  outboxId           Int?            @map("outbox_id")
+  provider           String          @db.VarChar(30)
+  kind               MessageLogKind
+  channel            MessageChannel?
+  providerStatusCode String?         @map("provider_status_code") @db.VarChar(64)
+  mappedStatus       MessageStatus?  @map("mapped_status")
+  webhookEventId     String?         @map("webhook_event_id") @db.VarChar(128)
+  payloadMasked      Json?           @map("payload_masked")
+  createdAt          DateTime        @default(now()) @map("created_at") @db.DateTime(3)
+
+  outbox MessageOutbox? @relation(fields: [outboxId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, webhookEventId], map: "uq_webhook_event")
+  @@index([outboxId, createdAt])
+  @@map("message_logs")
+}
+
+/// 알림톡 템플릿 및 대체 문자 문구
+model MessageTemplate {
+  id                   Int         @id @default(autoincrement())
+  eventId              Int         @map("event_id")
+  messageType          MessageType @map("message_type")
+  provider             String      @db.VarChar(30)
+  alimtalkTemplateCode String?     @map("alimtalk_template_code") @db.VarChar(100)
+  alimtalkBodyApproved String?     @map("alimtalk_body_approved") @db.Text
+  variableMapping      Json?       @map("variable_mapping")
+  buttons              Json?
+  smsText              String      @map("sms_text") @db.Text
+  isEnabled            Boolean     @default(true) @map("is_enabled")
+  updatedBy            Int?        @map("updated_by")
+  updatedAt            DateTime    @updatedAt @map("updated_at") @db.DateTime(3)
+  createdAt            DateTime    @default(now()) @map("created_at") @db.DateTime(3)
+
+  event   Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  updater AdminUser? @relation(fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  @@unique([eventId, messageType, provider])
+  @@map("message_templates")
+}
+
+/// 관리자 계정
+model AdminUser {
+  id                Int       @id @default(autoincrement())
+  username          String    @unique @db.VarChar(50)
+  displayName       String    @map("display_name") @db.VarChar(50)
+  passwordHash      String    @map("password_hash") @db.VarChar(255)
+  role              AdminRole
+  isActive          Boolean   @default(true) @map("is_active")
+  failedLoginCount  Int       @default(0) @map("failed_login_count") @db.SmallInt
+  lockedUntil       DateTime? @map("locked_until") @db.DateTime(3)
+  lastLoginAt       DateTime? @map("last_login_at") @db.DateTime(3)
+  passwordChangedAt DateTime  @default(now()) @map("password_changed_at") @db.DateTime(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.DateTime(3)
+
+  sessions         AdminSession[]
+  auditLogs        AuditLog[]
+  queueHistories   QueueHistory[]
+  requestedOutbox  MessageOutbox[]
+  updatedTemplates MessageTemplate[]
+
+  @@map("admin_users")
+}
+
+/// 관리자 세션 (id = 세션 ID의 SHA-256, 원본은 쿠키에만 존재)
+model AdminSession {
+  id                String    @id @db.Char(64)
+  adminUserId       Int?      @map("admin_user_id")
+  data              Json
+  createdAt         DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+  lastSeenAt        DateTime  @default(now()) @map("last_seen_at") @db.DateTime(3)
+  idleExpiresAt     DateTime  @map("idle_expires_at") @db.DateTime(3)
+  absoluteExpiresAt DateTime  @map("absolute_expires_at") @db.DateTime(3)
+  ipHash            String?   @map("ip_hash") @db.Char(64)
+  userAgent         String?   @map("user_agent") @db.VarChar(255)
+
+  adminUser AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId])
+  @@index([idleExpiresAt])
+  @@map("admin_sessions")
+}
+
+/// 개인정보 수집·이용 동의 기록
+model ConsentLog {
+  id                 Int                @id @default(autoincrement())
+  eventId            Int                @map("event_id")
+  queueEntryId       Int                @unique @map("queue_entry_id")
+  consentVersion     String             @map("consent_version") @db.VarChar(20)
+  consentTextSha256  String             @map("consent_text_sha256") @db.Char(64)
+  registrationSource RegistrationSource @map("registration_source")
+  agreedAt           DateTime           @map("agreed_at") @db.DateTime(3)
+
+  event      Event      @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  queueEntry QueueEntry @relation(fields: [queueEntryId], references: [id], onDelete: Cascade)
+
+  @@map("consent_logs")
+}
+
+/// 관리자 작업 감사 로그
+model AuditLog {
+  id          Int       @id @default(autoincrement())
+  adminUserId Int?      @map("admin_user_id")
+  action      String    @db.VarChar(50)
+  targetType  String?   @map("target_type") @db.VarChar(50)
+  targetId    String?   @map("target_id") @db.VarChar(64)
+  detail      Json?
+  ipHash      String?   @map("ip_hash") @db.Char(64)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+
+  adminUser AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([adminUserId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+/// 시스템 설정 (key-value)
+model SystemSetting {
+  key       String   @id @db.VarChar(100)
+  value     Json
+  updatedBy Int?     @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  @@map("system_settings")
+}

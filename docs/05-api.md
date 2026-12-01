@@ -18,39 +18,39 @@
 
 ## 2. 오류 코드
 
-| HTTP | code | 상황 |
-|---|---|---|
-| 400 | VALIDATION_ERROR | 입력 형식 오류 |
-| 400 | INVALID_PHONE | 010으로 시작하는 11자리가 아님 |
-| 400 | CONSENT_REQUIRED | 개인정보 동의 안 함 |
-| 401 | UNAUTHENTICATED | 로그인 필요, 세션 만료 |
-| 403 | FORBIDDEN | 권한 없음 |
-| 403 | CSRF_INVALID | CSRF 토큰 오류 |
-| 404 | NOT_FOUND | 대상 없음 (토큰 오류도 같은 응답) |
-| 409 | DUPLICATE_ACTIVE | 활성 중복 등록 |
-| 409 | REREGISTER_NOT_ALLOWED | 재등록 불가 정책 |
-| 409 | QUEUE_FULL | 최대 대기 인원 초과 |
-| 409 | REGISTRATION_CLOSED | 등록 일시중지, 운영 기간 외, 종료되었거나 이전 행사 |
-| 409 | ACTIVE_CALL_EXISTS | 호출·이용 중인 사람이 있음 |
-| 409 | QUEUE_EMPTY | 대기자 없음 |
-| 409 | INVALID_TRANSITION | 허용되지 않은 상태 변경 |
-| 409 | STALE_STATE | 화면에서 본 상태가 이미 바뀜 (version 불일치) |
-| 409 | RECALL_LIMIT | 재호출 상한 초과 |
-| 423 | ACCOUNT_LOCKED | 로그인 실패로 잠김 |
-| 429 | RATE_LIMITED | 요청 제한 |
-| 500 | INTERNAL_ERROR | 서버 오류 |
+| HTTP | code                   | 상황                                                |
+| ---- | ---------------------- | --------------------------------------------------- |
+| 400  | VALIDATION_ERROR       | 입력 형식 오류                                      |
+| 400  | INVALID_PHONE          | 010으로 시작하는 11자리가 아님                      |
+| 400  | CONSENT_REQUIRED       | 개인정보 동의 안 함                                 |
+| 401  | UNAUTHENTICATED        | 로그인 필요, 세션 만료                              |
+| 403  | FORBIDDEN              | 권한 없음                                           |
+| 403  | CSRF_INVALID           | CSRF 토큰 오류                                      |
+| 404  | NOT_FOUND              | 대상 없음 (토큰 오류도 같은 응답)                   |
+| 409  | DUPLICATE_ACTIVE       | 활성 중복 등록                                      |
+| 409  | REREGISTER_NOT_ALLOWED | 재등록 불가 정책                                    |
+| 409  | QUEUE_FULL             | 최대 대기 인원 초과                                 |
+| 409  | REGISTRATION_CLOSED    | 등록 일시중지, 운영 기간 외, 종료되었거나 이전 행사 |
+| 409  | ACTIVE_CALL_EXISTS     | 호출·이용 중인 사람이 있음                          |
+| 409  | QUEUE_EMPTY            | 대기자 없음                                         |
+| 409  | INVALID_TRANSITION     | 허용되지 않은 상태 변경                             |
+| 409  | STALE_STATE            | 화면에서 본 상태가 이미 바뀜 (version 불일치)       |
+| 409  | RECALL_LIMIT           | 재호출 상한 초과                                    |
+| 423  | ACCOUNT_LOCKED         | 로그인 실패로 잠김                                  |
+| 429  | RATE_LIMITED           | 요청 제한                                           |
+| 500  | INTERNAL_ERROR         | 서버 오류                                           |
 
 ## 3. Public API (로그인 불필요)
 
 `:eventId`에는 내부 id가 아닌 **events.public_id**를 사용합니다.
 
-| 메서드 | 경로 | 설명 | 요청 제한 [임시값] |
-|---|---|---|---|
-| GET | /api/public/events/:eventId | 행사명, 부스명, 로고, 컬러, 안내문, 동의서 본문·버전, 등록 가능 여부 | IP당 60회/분 |
-| GET | /api/public/events/:eventId/status | 대기 인원, 예상 대기시간, 등록 가능 여부 | IP당 120회/분 |
-| POST | /api/public/events/:eventId/register | 등록 | 번호당 5회/10분, IP당 60회/분 |
-| GET | /api/public/queue/:token | 내 대기현황 | IP당 120회/분, 404가 많으면 차단 |
-| POST | /api/public/queue/:token/cancel | 대기 중 취소 | IP당 10회/분 |
+| 메서드 | 경로                                 | 설명                                                                 | 요청 제한 [임시값]               |
+| ------ | ------------------------------------ | -------------------------------------------------------------------- | -------------------------------- |
+| GET    | /api/public/events/:eventId          | 행사명, 부스명, 로고, 컬러, 안내문, 동의서 본문·버전, 등록 가능 여부 | IP당 60회/분                     |
+| GET    | /api/public/events/:eventId/status   | 대기 인원, 예상 대기시간, 등록 가능 여부                             | IP당 120회/분                    |
+| POST   | /api/public/events/:eventId/register | 등록                                                                 | 번호당 5회/10분, IP당 60회/분    |
+| GET    | /api/public/queue/:token             | 내 대기현황                                                          | IP당 120회/분, 404가 많으면 차단 |
+| POST   | /api/public/queue/:token/cancel      | 대기 중 취소                                                         | IP당 10회/분                     |
 
 ### 등록 요청과 응답
 
@@ -81,10 +81,20 @@ POST /api/public/events/Ab3.../register
 {
   "success": true,
   "data": {
-    "event": { "name": "…", "boothName": "…", "logoUrl": "…", "primaryColor": "#1D4ED8", "noticeText": "…" },
+    "event": {
+      "name": "…",
+      "boothName": "…",
+      "logoUrl": "…",
+      "primaryColor": "#1D4ED8",
+      "noticeText": "…"
+    },
     "entry": {
-      "ticketNumber": 27, "status": "WAITING", "registeredAt": "2026-12-10T05:12:00.000Z",
-      "aheadCount": 4, "estimatedWaitMinutes": 20, "cancellable": true
+      "ticketNumber": 27,
+      "status": "WAITING",
+      "registeredAt": "2026-12-10T05:12:00.000Z",
+      "aheadCount": 4,
+      "estimatedWaitMinutes": 20,
+      "cancellable": true
     },
     "now": { "callingTicket": 22, "inProgressTicket": null },
     "serverTime": "…"
@@ -96,77 +106,83 @@ POST /api/public/events/Ab3.../register
 
 ## 4. Authentication API
 
-| 메서드 | 경로 | 설명 |
-|---|---|---|
-| POST | /api/auth/login | `{username, password}`. 성공하면 세션 쿠키를 발급하고 응답에 csrfToken을 담음 |
-| POST | /api/auth/logout | 세션 삭제 |
-| GET | /api/auth/me | 현재 관리자 정보, 역할, csrfToken |
+| 메서드 | 경로             | 설명                                                                          |
+| ------ | ---------------- | ----------------------------------------------------------------------------- |
+| POST   | /api/auth/login  | `{username, password}`. 성공하면 세션 쿠키를 발급하고 응답에 csrfToken을 담음 |
+| POST   | /api/auth/logout | 세션 삭제                                                                     |
+| GET    | /api/auth/me     | 현재 관리자 정보, 역할, csrfToken                                             |
 
 ## 5. Admin API (세션 + CSRF 필요)
 
-| 메서드 | 경로 | 권한 | 설명 |
-|---|---|---|---|
-| GET | /api/admin/dashboard | OP | 통계, 현재 호출·이용자 |
-| GET | /api/admin/queue | OP | 목록. `?status=&q=` (q: 대기번호 또는 번호 끝 4자리 이상) |
-| POST | /api/admin/queue | OP | 수동 등록 (source=ADMIN) |
-| POST | /api/admin/queue/call-next | OP | 다음 호출 |
-| POST | /api/admin/queue/:id/recall | OP | 재호출 |
-| POST | /api/admin/queue/:id/start | OP | 방문 확인 |
-| POST | /api/admin/queue/:id/complete | OP | 이용 완료 |
-| POST | /api/admin/queue/:id/move-to-end | OP | 맨 뒤로 이동 |
-| POST | /api/admin/queue/:id/cancel | OP | 취소 `{reason, note}` |
-| PATCH | /api/admin/queue/:id/phone | OP | 전화번호 수정 |
-| POST | /api/admin/queue/:id/resend-link | OP | 대기 링크 재발송 **[D-5 승인 필요]** |
-| PATCH | /api/admin/events/current/registration | OP | 등록 일시중지·재개 `{enabled}` |
-| GET | /api/admin/messages | OP | 발송 내역 (마스킹) |
-| POST | /api/admin/messages/:id/resolve | SA | UNKNOWN 건 처리 (발송된 것으로 처리 / 실패로 처리) |
-| GET | /api/admin/settings | OP 조회 / SA 전체 | |
-| PATCH | /api/admin/settings | SA | 행사·대기열·메시지 설정 |
-| POST | /api/admin/settings/assets | SA | 로고·배경 업로드 |
-| GET | /api/admin/qrcode.png | SA | 현재 행사 등록 URL QR |
-| GET | /api/admin/export | SA | `?type=queue|messages&unmasked=false`. unmasked=true이면 사유 필수 |
-| POST | /api/admin/events | SA | 행사 생성 |
-| POST | /api/admin/events/:id/activate | SA | 행사 활성화 |
-| POST | /api/admin/events/:id/close | SA | 행사 종료 (= 운영 종료 버튼) |
-| POST | /api/admin/events/:id/purge-pii | SA | 개인정보 즉시 삭제 (행사명 재입력 확인) |
-| POST | /api/admin/events/:id/reset | SA | 운영 데이터 초기화 (행사명 재입력 확인) |
-| GET/POST/PATCH | /api/admin/users | SA | 관리자 계정 관리 |
+| 메서드         | 경로                                   | 권한              | 설명                                                      |
+| -------------- | -------------------------------------- | ----------------- | --------------------------------------------------------- |
+| GET            | /api/admin/dashboard                   | OP                | 통계, 현재 호출·이용자                                    |
+| GET            | /api/admin/queue                       | OP                | 목록. `?status=&q=` (q: 대기번호 또는 번호 끝 4자리 이상) |
+| POST           | /api/admin/queue                       | OP                | 수동 등록 (source=ADMIN)                                  |
+| POST           | /api/admin/queue/call-next             | OP                | 다음 호출                                                 |
+| POST           | /api/admin/queue/:id/recall            | OP                | 재호출                                                    |
+| POST           | /api/admin/queue/:id/start             | OP                | 방문 확인                                                 |
+| POST           | /api/admin/queue/:id/complete          | OP                | 이용 완료                                                 |
+| POST           | /api/admin/queue/:id/move-to-end       | OP                | 맨 뒤로 이동                                              |
+| POST           | /api/admin/queue/:id/cancel            | OP                | 취소 `{reason, note}`                                     |
+| PATCH          | /api/admin/queue/:id/phone             | OP                | 전화번호 수정                                             |
+| POST           | /api/admin/queue/:id/resend-link       | OP                | 대기 링크 재발송 **[D-5 승인 필요]**                      |
+| PATCH          | /api/admin/events/current/registration | OP                | 등록 일시중지·재개 `{enabled}`                            |
+| GET            | /api/admin/messages                    | OP                | 발송 내역 (마스킹)                                        |
+| POST           | /api/admin/messages/:id/resolve        | SA                | UNKNOWN 건 처리 (발송된 것으로 처리 / 실패로 처리)        |
+| GET            | /api/admin/settings                    | OP 조회 / SA 전체 |                                                           |
+| PATCH          | /api/admin/settings                    | SA                | 행사·대기열·메시지 설정                                   |
+| POST           | /api/admin/settings/assets             | SA                | 로고·배경 업로드                                          |
+| GET            | /api/admin/qrcode.png                  | SA                | 현재 행사 등록 URL QR                                     |
+| GET            | /api/admin/export                      | SA                | `?type=queue                                              | messages&unmasked=false`. unmasked=true이면 사유 필수 |
+| POST           | /api/admin/events                      | SA                | 행사 생성                                                 |
+| POST           | /api/admin/events/:id/activate         | SA                | 행사 활성화                                               |
+| POST           | /api/admin/events/:id/close            | SA                | 행사 종료 (= 운영 종료 버튼)                              |
+| POST           | /api/admin/events/:id/purge-pii        | SA                | 개인정보 즉시 삭제 (행사명 재입력 확인)                   |
+| POST           | /api/admin/events/:id/reset            | SA                | 운영 데이터 초기화 (행사명 재입력 확인)                   |
+| GET/POST/PATCH | /api/admin/users                       | SA                | 관리자 계정 관리                                          |
 
 - OP = OPERATOR 이상, SA = SUPER_ADMIN
 - 상태 변경 요청에는 `expectedVersion`을 보낼 수 있습니다. 화면에서 본 상태와 다르면 `STALE_STATE`를 반환합니다.
 - `activate`, `resend-link`, `messages/:id/resolve`, `settings/assets`, `qrcode.png`는 원래 목록에 없지만 요구 기능(행사 운영 상태 변경, QR 다운로드, UNKNOWN 처리, 로고 업로드)을 구현하는 데 필요한 경로입니다.
 
+## 5-1. 운영 점검 API
+
+| 메서드 | 경로        | 설명                                                                          |
+| ------ | ----------- | ----------------------------------------------------------------------------- |
+| GET    | /api/health | DB 연결 확인. `{ status: "ok" }`만 반환 (Docker 헬스체크용, Phase 2에서 추가) |
+
 ## 6. Webhook API
 
-| 메서드 | 경로 | 설명 |
-|---|---|---|
-| POST | /api/webhooks/messages/:provider | 업체 서명·비밀값 검증 → message_logs에 중복 검사 후 기록 → 상태 순위 규칙에 따라 반영 → 항상 빠르게 2xx 응답 |
+| 메서드 | 경로                             | 설명                                                                                                         |
+| ------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| POST   | /api/webhooks/messages/:provider | 업체 서명·비밀값 검증 → message_logs에 중복 검사 후 기록 → 상태 순위 규칙에 따라 반영 → 항상 빠르게 2xx 응답 |
 
 ## 7. 실시간 이벤트 (Socket.IO)
 
 ### Room 구성
 
-| Room | 참여 방법 | 받는 데이터 |
-|---|---|---|
-| `admin:{eventId}` | 관리자 세션 쿠키로 인증된 연결 | 대기열 변경 신호, 메시지 상태 (마스킹) |
-| `public:{publicId}` | 누구나 | 대기 인원, 예상 시간, 현재 호출 번호, 등록 가능 여부 |
-| `entry:{entryId}` | 연결할 때 `auth.token` 제출 → 서버가 해시 조회 후 배정 | 본인 상태 변경 신호 |
+| Room                | 참여 방법                                              | 받는 데이터                                          |
+| ------------------- | ------------------------------------------------------ | ---------------------------------------------------- |
+| `admin:{eventId}`   | 관리자 세션 쿠키로 인증된 연결                         | 대기열 변경 신호, 메시지 상태 (마스킹)               |
+| `public:{publicId}` | 누구나                                                 | 대기 인원, 예상 시간, 현재 호출 번호, 등록 가능 여부 |
+| `entry:{entryId}`   | 연결할 때 `auth.token` 제출 → 서버가 해시 조회 후 배정 | 본인 상태 변경 신호                                  |
 
 방문자는 entry ID를 알 수 없고, 서버만 이 ID로 room을 배정합니다.
 
 ### 이벤트
 
-| 이벤트 | 대상 room | payload (개인정보 없음) |
-|---|---|---|
-| queue:registered | admin, public | `{ waitingCount, estimatedWaitMinutes }` |
-| queue:updated | admin, entry | `{ entryId?, version }` |
-| queue:called | admin, public, entry | `{ ticketNumber }` |
-| queue:started | admin, public, entry | `{ ticketNumber }` |
-| queue:completed | admin, public, entry | `{ ticketNumber }` |
-| queue:cancelled | admin, public, entry | `{ ticketNumber }` |
-| queue:reordered | admin, public, 영향받는 entry | `{ }` (클라이언트가 다시 조회) |
-| message:updated | admin | `{ outboxId, entryId, status }` |
-| event:status_changed | admin, public | `{ registrationEnabled, status }` |
+| 이벤트               | 대상 room                     | payload (개인정보 없음)                  |
+| -------------------- | ----------------------------- | ---------------------------------------- |
+| queue:registered     | admin, public                 | `{ waitingCount, estimatedWaitMinutes }` |
+| queue:updated        | admin, entry                  | `{ entryId?, version }`                  |
+| queue:called         | admin, public, entry          | `{ ticketNumber }`                       |
+| queue:started        | admin, public, entry          | `{ ticketNumber }`                       |
+| queue:completed      | admin, public, entry          | `{ ticketNumber }`                       |
+| queue:cancelled      | admin, public, entry          | `{ ticketNumber }`                       |
+| queue:reordered      | admin, public, 영향받는 entry | `{ }` (클라이언트가 다시 조회)           |
+| message:updated      | admin                         | `{ outboxId, entryId, status }`          |
+| event:status_changed | admin, public                 | `{ registrationEnabled, status }`        |
 
 - 클라이언트는 이벤트를 받으면 해당 REST API로 최신 상태를 다시 받습니다. 재조회는 300ms 디바운스합니다.
 - 다시 연결되면 즉시 전체 상태를 다시 조회합니다.

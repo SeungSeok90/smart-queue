@@ -77,44 +77,44 @@ smart-queue/
 
 ## 3. 계층별 책임
 
-| 계층 | 하는 일 | 하지 않는 일 |
-|---|---|---|
-| Route | URL, HTTP 메서드, 미들웨어 연결 | 로직 |
-| Controller | 입력 검증 호출, 서비스 호출, 응답 형식 변환 | 트랜잭션, 상태 판단 |
-| Service | 상태 전이 검증, 트랜잭션 경계, Outbox 생성, 감사 로그, 실시간 이벤트 발행 요청 | HTTP 객체 접근 |
-| Repository | DB 쿼리, `SELECT … FOR UPDATE` | 정책 판단 |
-| Provider | 업체 API 호출, 업체 상태 코드 → 내부 상태 변환 | 재시도 정책 결정 |
-| Worker | Outbox 조회, 처리 기한(lease) 관리, 재시도, 대체 발송 판단 | 대기열 상태 변경 |
+| 계층       | 하는 일                                                                        | 하지 않는 일        |
+| ---------- | ------------------------------------------------------------------------------ | ------------------- |
+| Route      | URL, HTTP 메서드, 미들웨어 연결                                                | 로직                |
+| Controller | 입력 검증 호출, 서비스 호출, 응답 형식 변환                                    | 트랜잭션, 상태 판단 |
+| Service    | 상태 전이 검증, 트랜잭션 경계, Outbox 생성, 감사 로그, 실시간 이벤트 발행 요청 | HTTP 객체 접근      |
+| Repository | DB 쿼리, `SELECT … FOR UPDATE`                                                 | 정책 판단           |
+| Provider   | 업체 API 호출, 업체 상태 코드 → 내부 상태 변환                                 | 재시도 정책 결정    |
+| Worker     | Outbox 조회, 처리 기한(lease) 관리, 재시도, 대체 발송 판단                     | 대기열 상태 변경    |
 
 실시간 이벤트는 **트랜잭션이 커밋된 뒤에만** 발행합니다.
 
 ## 4. 기술 스택
 
-| 영역 | 선택 | 비고 |
-|---|---|---|
-| 런타임 | Node.js 22 LTS | 현재 환경에 v22 설치되어 있음 |
-| 프론트 | React, TypeScript, Vite, Tailwind CSS, React Router | |
-| 실시간 | Socket.IO (server/client) | |
-| 백엔드 | Express, TypeScript | |
-| DB/ORM | MySQL 8.0, Prisma | 잠금 쿼리는 `$queryRaw` 사용 |
-| 검증 | Zod | |
-| 인증 | express-session + MySQL 세션 저장소(직접 구현, admin_sessions 테이블) | |
-| 해시 | argon2 (Argon2id) | |
-| 보안 | helmet, express-rate-limit | `csurf`는 지원 종료되어 CSRF는 직접 구현 |
-| QR/엑셀 | qrcode, ExcelJS | |
-| 로그 | pino (개인정보 필드 redact 기능 사용) | |
-| 테스트 | Vitest, Supertest, Playwright, 부하 테스트는 k6 또는 autocannon | |
-| 배포 | Docker Compose, Nginx, Ubuntu | |
+| 영역    | 선택                                                                  | 비고                                     |
+| ------- | --------------------------------------------------------------------- | ---------------------------------------- |
+| 런타임  | Node.js 22 LTS                                                        | 현재 환경에 v22 설치되어 있음            |
+| 프론트  | React, TypeScript, Vite, Tailwind CSS, React Router                   |                                          |
+| 실시간  | Socket.IO (server/client)                                             |                                          |
+| 백엔드  | Express, TypeScript                                                   |                                          |
+| DB/ORM  | MySQL 8.0, Prisma                                                     | 잠금 쿼리는 `$queryRaw` 사용             |
+| 검증    | Zod                                                                   |                                          |
+| 인증    | express-session + MySQL 세션 저장소(직접 구현, admin_sessions 테이블) |                                          |
+| 해시    | argon2 (Argon2id)                                                     |                                          |
+| 보안    | helmet, express-rate-limit                                            | `csurf`는 지원 종료되어 CSRF는 직접 구현 |
+| QR/엑셀 | qrcode, ExcelJS                                                       |                                          |
+| 로그    | pino (개인정보 필드 redact 기능 사용)                                 |                                          |
+| 테스트  | Vitest, Supertest, Playwright, 부하 테스트는 k6 또는 autocannon       |                                          |
+| 배포    | Docker Compose, Nginx, Ubuntu                                         |                                          |
 
 - **버전 확정 시점**: 각 패키지의 정확한 버전, 유지보수 상태, 라이선스는 Phase 2에서 설치할 때 npm 레지스트리로 확인합니다. 확인한 버전은 `package-lock.json`으로 고정합니다.
 - **라이선스**: 위 목록은 모두 MIT, Apache-2.0, BSD 계열이며 상업적으로 이용할 수 있습니다. MySQL 서버(GPLv2)는 별도 서버 프로세스로만 쓰므로 소스 공개 의무가 없습니다.
 
 ## 5. 환경 분리
 
-| 환경 | 메시지 모드 | 특징 |
-|---|---|---|
-| development | MOCK 고정 | docker-compose.yml, 핫리로드 |
-| test | MOCK 고정 | 테스트 전용 DB |
-| production | MOCK → TEST → LIVE (관리자 확인 후 전환) | docker-compose.prod.yml, HTTPS |
+| 환경        | 메시지 모드                              | 특징                           |
+| ----------- | ---------------------------------------- | ------------------------------ |
+| development | MOCK 고정                                | docker-compose.yml, 핫리로드   |
+| test        | MOCK 고정                                | 테스트 전용 DB                 |
+| production  | MOCK → TEST → LIVE (관리자 확인 후 전환) | docker-compose.prod.yml, HTTPS |
 
 LIVE 모드는 `MESSAGE_LIVE_ALLOWED=true` 환경변수가 **있고**, SUPER_ADMIN이 설정 화면에서 확인 절차를 거쳤을 때만 켜집니다.

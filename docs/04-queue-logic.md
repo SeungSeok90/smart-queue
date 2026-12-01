@@ -2,13 +2,13 @@
 
 ## 1. 상태
 
-| 상태 | 의미 | 활성 여부 |
-|---|---|---|
-| WAITING | 대기 중 | 활성 |
-| CALLED | 호출 중 | 활성 |
-| IN_PROGRESS | 이용 중 | 활성 |
-| COMPLETED | 이용 완료 | 종료 |
-| CANCELLED | 취소 | 종료 |
+| 상태        | 의미      | 활성 여부 |
+| ----------- | --------- | --------- |
+| WAITING     | 대기 중   | 활성      |
+| CALLED      | 호출 중   | 활성      |
+| IN_PROGRESS | 이용 중   | 활성      |
+| COMPLETED   | 이용 완료 | 종료      |
+| CANCELLED   | 취소      | 종료      |
 
 ## 2. 상태 전이표
 
@@ -27,18 +27,18 @@ stateDiagram-v2
     CANCELLED --> [*]
 ```
 
-| 동작 | 허용되는 현재 상태 | 결과 상태 | 수행자 | 메시지 |
-|---|---|---|---|---|
-| 등록 | — | WAITING | 방문자/담당자 | REGISTERED |
-| 다음 호출 | WAITING (가장 앞 1명) | CALLED | 담당자 | CALLED |
-| 재호출 | CALLED | CALLED | 담당자 | RECALLED (별도 작업) |
-| 방문 확인 | CALLED | IN_PROGRESS | 담당자 | 없음 |
-| 이용 완료 | IN_PROGRESS | COMPLETED | 담당자 | 없음 |
-| 맨 뒤로 이동 | **CALLED만** | WAITING | 담당자 | 없음 |
-| 취소 (방문자) | WAITING | CANCELLED | 방문자 | 설정에 따라 CANCELLED |
-| 취소 (담당자) | WAITING, CALLED, IN_PROGRESS | CANCELLED | 담당자 | 설정에 따라 CANCELLED |
-| 전화번호 수정 | WAITING, CALLED, IN_PROGRESS | 변화 없음 | 담당자 | 없음 (대기 중인 오래된 작업은 발송 직전에 재검증) |
-| 계속 대기 | CALLED | 변화 없음 | 담당자 | 없음 (아무 작업도 하지 않음) |
+| 동작          | 허용되는 현재 상태           | 결과 상태   | 수행자        | 메시지                                            |
+| ------------- | ---------------------------- | ----------- | ------------- | ------------------------------------------------- |
+| 등록          | —                            | WAITING     | 방문자/담당자 | REGISTERED                                        |
+| 다음 호출     | WAITING (가장 앞 1명)        | CALLED      | 담당자        | CALLED                                            |
+| 재호출        | CALLED                       | CALLED      | 담당자        | RECALLED (별도 작업)                              |
+| 방문 확인     | CALLED                       | IN_PROGRESS | 담당자        | 없음                                              |
+| 이용 완료     | IN_PROGRESS                  | COMPLETED   | 담당자        | 없음                                              |
+| 맨 뒤로 이동  | **CALLED만**                 | WAITING     | 담당자        | 없음                                              |
+| 취소 (방문자) | WAITING                      | CANCELLED   | 방문자        | 설정에 따라 CANCELLED                             |
+| 취소 (담당자) | WAITING, CALLED, IN_PROGRESS | CANCELLED   | 담당자        | 설정에 따라 CANCELLED                             |
+| 전화번호 수정 | WAITING, CALLED, IN_PROGRESS | 변화 없음   | 담당자        | 없음 (대기 중인 오래된 작업은 발송 직전에 재검증) |
+| 계속 대기     | CALLED                       | 변화 없음   | 담당자        | 없음 (아무 작업도 하지 않음)                      |
 
 - 위 표에 없는 요청은 서버가 `INVALID_TRANSITION`(409)으로 거부합니다.
 - **COMPLETED와 CANCELLED는 다시 활성화하지 않습니다.** 재방문하면 재등록 정책에 따라 새 등록 건을 만듭니다.
@@ -150,9 +150,9 @@ ticket_number와 registered_at은 바꾸지 않습니다. 아직 발송 전인 C
 
 ## 5. 관리자 통계 정의
 
-| 항목 | 계산 |
-|---|---|
-| 전체 등록 | 행사의 전체 건수 |
-| 대기/호출/이용/완료/취소 | 상태별 건수 |
-| 평균 대기시간 | 이용을 시작한 건의 (started_at - registered_at) 평균 |
-| 평균 이용시간 | 완료된 건의 (completed_at - started_at) 평균 |
+| 항목                     | 계산                                                 |
+| ------------------------ | ---------------------------------------------------- |
+| 전체 등록                | 행사의 전체 건수                                     |
+| 대기/호출/이용/완료/취소 | 상태별 건수                                          |
+| 평균 대기시간            | 이용을 시작한 건의 (started_at - registered_at) 평균 |
+| 평균 이용시간            | 완료된 건의 (completed_at - started_at) 평균         |

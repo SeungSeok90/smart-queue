@@ -1,0 +1,40 @@
+{
+  "name": "smart-queue",
+  "private": true,
+  "version": "0.1.0",
+  "description": "행사 체험부스 실시간 대기 등록 및 순차 호출 시스템",
+  "workspaces": [
+    "shared",
+    "backend",
+    "frontend"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build:shared": "npm run build -w @sq/shared",
+    "dev:backend": "npm run build:shared && npm run dev -w @sq/backend",
+    "dev:frontend": "npm run build:shared && npm run dev -w @sq/frontend",
+    "build": "npm run build:shared && npm run build -w @sq/backend && npm run build -w @sq/frontend",
+    "typecheck": "npm run build:shared && npm run typecheck -w @sq/backend && npm run typecheck -w @sq/frontend",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run build:shared && npm run test -w @sq/shared && npm run test -w @sq/backend",
+    "db:migrate": "npm run migrate:dev -w @sq/backend",
+    "db:deploy": "npm run migrate:deploy -w @sq/backend",
+    "admin:create": "npm run admin:create -w @sq/backend --"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "typescript-eslint": "^8.73.0"
+  },
+  "overrides": {
+    "effect": "^3.22.1"
+  },
+  "type": "module"
+}

@@ -1,0 +1,51 @@
+import { useState } from 'react';
+import { Outlet, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../auth/AuthContext';
+import { OnlineBadge } from '../../components/OnlineStatus';
+
+const ROLE_LABEL = { SUPER_ADMIN: '최고관리자', OPERATOR: '운영 담당자' } as const;
+
+export function AdminLayout() {
+  const { me, logout } = useAuth();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+
+  async function onLogout() {
+    setBusy(true);
+    try {
+      await logout();
+      navigate('/admin/login', { replace: true });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen">
+      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-3">
+        <div className="flex items-center gap-3">
+          <span className="text-lg font-bold">Smart Queue</span>
+          <OnlineBadge />
+        </div>
+        <div className="flex items-center gap-3 text-sm">
+          {me && (
+            <span className="text-slate-600">
+              {me.displayName} · {ROLE_LABEL[me.role]}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={onLogout}
+            disabled={busy}
+            className="rounded-lg border border-slate-300 px-3 py-2 font-medium hover:bg-slate-50 disabled:opacity-50"
+          >
+            로그아웃
+          </button>
+        </div>
+      </header>
+      <main className="p-6">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
