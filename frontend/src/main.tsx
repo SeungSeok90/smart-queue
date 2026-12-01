@@ -6,13 +6,19 @@ import { RequireAuth } from './auth/RequireAuth';
 import { AdminLayout } from './pages/admin/AdminLayout';
 import { DashboardPage } from './pages/admin/DashboardPage';
 import { LoginPage } from './pages/admin/LoginPage';
+import { KioskPage } from './pages/KioskPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { QueuePage } from './pages/QueuePage';
+import { RegisterPage } from './pages/RegisterPage';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <Routes>
+        <Route path="/kiosk" element={<KioskPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/queue/:token" element={<QueuePage />} />
         <Route
           path="/admin/*"
           element={

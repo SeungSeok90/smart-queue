@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { AuthController } from '../controllers/auth-controller.js';
+import type { PublicController } from '../controllers/public-controller.js';
 import { requireAuth } from '../middleware/auth.js';
 import { requireCsrf } from '../middleware/csrf.js';
 import type { Db } from '../db/prisma.js';
@@ -31,5 +32,17 @@ export function authRoutes(ctrl: AuthController, loginLimiter: RequestHandler): 
 export function adminRoutes(): Router {
   const r = Router();
   r.use(requireAuth, requireCsrf);
+  return r;
+}
+
+/** 공개 API (로그인·쿠키 없음) */
+export function publicRoutes(
+  ctrl: PublicController,
+  limiters: { read: RequestHandler; register: RequestHandler },
+): Router {
+  const r = Router();
+  r.get('/events/:eventId', limiters.read, ctrl.getEvent);
+  r.get('/events/:eventId/status', limiters.read, ctrl.getStatus);
+  r.post('/events/:eventId/register', limiters.register, ctrl.register);
   return r;
 }

@@ -7,14 +7,18 @@ import type { Logger } from 'pino';
 import type { Env } from './config/env.js';
 import type { Db } from './db/prisma.js';
 import { AuthController } from './controllers/auth-controller.js';
+import { PublicController } from './controllers/public-controller.js';
 import { maskUrl } from './lib/logger.js';
 import { loadAdmin } from './middleware/auth.js';
 import { apiNotFound, errorHandler } from './middleware/error-handler.js';
 import { createIpRateLimiter } from './middleware/rate-limit.js';
 import { AdminUserRepository } from './repositories/admin-user-repository.js';
 import { AuditLogRepository } from './repositories/audit-log-repository.js';
-import { adminRoutes, authRoutes, healthRoutes } from './routes/index.js';
+import { adminRoutes, authRoutes, healthRoutes, publicRoutes } from './routes/index.js';
 import { AuthService } from './services/auth-service.js';
+import { PublicEventService } from './services/public-event-service.js';
+import { RegistrationService } from './services/registration-service.js';
+import { keysFromEnv } from './lib/pii-crypto.js';
 import { PrismaSessionStore } from './session/prisma-session-store.js';
 
 export interface AppDeps {
@@ -23,15 +27,27 @@ export interface AppDeps {
   logger: Logger;
   /** 로그인 API의 IP당 15분 요청 한도 (기본 50) */
   loginRateLimit?: number;
+  /** 공개 API IP당 1분 요청 한도 (행사장 공용 IP를 고려해 넉넉하게) */
+  publicRateLimit?: { read: number; register: number };
+  /** 같은 전화번호의 등록 시도 한도 (기본 10분에 5회) */
+  phoneRateLimit?: { limit: number; windowMs: number };
 }
 
 export interface AppInstance {
   app: Express;
+  registration: RegistrationService;
   sessionStore: PrismaSessionStore;
   sessionCookieName: string;
 }
 
-export function createApp({ env, db, logger, loginRateLimit = 50 }: AppDeps): AppInstance {
+export function createApp({
+  env,
+  db,
+  logger,
+  loginRateLimit = 50,
+  publicRateLimit = { read: 300, register: 120 },
+  phoneRateLimit = { limit: 5, windowMs: 10 * 60_000 },
+}: AppDeps): AppInstance {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', env.TRUST_PROXY);
@@ -108,7 +124,20 @@ export function createApp({ env, db, logger, loginRateLimit = 50 }: AppDeps): Ap
   );
   const loginLimiter = createIpRateLimiter({ windowMs: 15 * 60_000, limit: loginRateLimit });
 
+  const registration = new RegistrationService(db, keysFromEnv(env), {
+    phoneLimit: phoneRateLimit.limit,
+    phoneWindowMs: phoneRateLimit.windowMs,
+  });
+  const publicController = new PublicController(new PublicEventService(db), registration);
+
   app.use('/api/health', healthRoutes(db));
+  app.use(
+    '/api/public',
+    publicRoutes(publicController, {
+      read: createIpRateLimiter({ windowMs: 60_000, limit: publicRateLimit.read }),
+      register: createIpRateLimiter({ windowMs: 60_000, limit: publicRateLimit.register }),
+    }),
+  );
   // 세션은 관리자 관련 경로에만 적용 (공개 API는 쿠키를 사용하지 않음)
   app.use(['/api/auth', '/api/admin'], sessionMiddleware, loadAdmin(users));
   app.use('/api/auth', authRoutes(authController, loginLimiter));
@@ -117,5 +146,5 @@ export function createApp({ env, db, logger, loginRateLimit = 50 }: AppDeps): Ap
   app.use('/api', apiNotFound);
   app.use(errorHandler);
 
-  return { app, sessionStore, sessionCookieName };
+  return { app, registration, sessionStore, sessionCookieName };
 }

@@ -44,13 +44,13 @@
 
 `:eventId`에는 내부 id가 아닌 **events.public_id**를 사용합니다.
 
-| 메서드 | 경로                                 | 설명                                                                 | 요청 제한 [임시값]               |
-| ------ | ------------------------------------ | -------------------------------------------------------------------- | -------------------------------- |
-| GET    | /api/public/events/:eventId          | 행사명, 부스명, 로고, 컬러, 안내문, 동의서 본문·버전, 등록 가능 여부 | IP당 60회/분                     |
-| GET    | /api/public/events/:eventId/status   | 대기 인원, 예상 대기시간, 등록 가능 여부                             | IP당 120회/분                    |
-| POST   | /api/public/events/:eventId/register | 등록                                                                 | 번호당 5회/10분, IP당 60회/분    |
-| GET    | /api/public/queue/:token             | 내 대기현황                                                          | IP당 120회/분, 404가 많으면 차단 |
-| POST   | /api/public/queue/:token/cancel      | 대기 중 취소                                                         | IP당 10회/분                     |
+| 메서드 | 경로                                 | 설명                                                                                      | 요청 제한 [임시값]               |
+| ------ | ------------------------------------ | ----------------------------------------------------------------------------------------- | -------------------------------- |
+| GET    | /api/public/events/:eventId          | 행사명, 부스명, 로고, 컬러, 안내문, 동의서 본문·버전, 등록 가능 여부                      | IP당 60회/분                     |
+| GET    | /api/public/events/:eventId/status   | 대기 인원, 예상 대기시간, 현재 호출·이용 번호, 등록 가능 여부와 불가 사유(`closedReason`) | IP당 120회/분                    |
+| POST   | /api/public/events/:eventId/register | 등록                                                                                      | 번호당 5회/10분, IP당 60회/분    |
+| GET    | /api/public/queue/:token             | 내 대기현황                                                                               | IP당 120회/분, 404가 많으면 차단 |
+| POST   | /api/public/queue/:token/cancel      | 대기 중 취소                                                                              | IP당 10회/분                     |
 
 ### 등록 요청과 응답
 
@@ -103,6 +103,13 @@ POST /api/public/events/Ab3.../register
 ```
 
 전화번호는 응답에 포함하지 않습니다. 모든 응답에 `Cache-Control: no-store`, `X-Robots-Tag: noindex`를 붙입니다.
+
+### Phase 3 구현 메모
+
+- 요청 제한 실제값: 조회 IP당 300회/분, 등록 IP당 120회/분, 같은 번호 10분 5회 (행사장 공용 IP를 고려해 문서 초안보다 IP 한도를 높임). 같은 `clientRequestId` 재전송은 번호 한도에서 1회로 계산
+- 준비 중(DRAFT)이거나 없는 행사: 404. 종료(CLOSED)된 행사: 정보 조회는 200(`status: "CLOSED"`), 등록은 409 `REGISTRATION_CLOSED`
+- 화면을 연 뒤 동의서 버전이 바뀌면 등록 시 400(새로고침 안내)
+- 등록 시 같은 트랜잭션에서 `consent_logs`, `queue_histories(REGISTER)`, `message_outbox(REGISTERED, PENDING)`을 기록 (실제 발송은 Phase 6)
 
 ## 4. Authentication API
 

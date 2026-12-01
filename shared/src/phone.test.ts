@@ -27,3 +27,13 @@ describe('phone', () => {
     expect(maskPhoneLast4(null)).toBe('010-****-****');
   });
 });
+
+describe('estimateWaitMinutes', () => {
+  it('앞 대기 인원과 진행 중 1명을 평균 이용시간으로 계산하고 올림한다', async () => {
+    const { estimateWaitMinutes } = await import('./registration.js');
+    expect(estimateWaitMinutes(0, false, 5)).toBe(0);
+    expect(estimateWaitMinutes(0, true, 5)).toBe(5);
+    expect(estimateWaitMinutes(3, true, 4.5)).toBe(18);
+    expect(estimateWaitMinutes(1, false, 2.5)).toBe(3);
+  });
+});

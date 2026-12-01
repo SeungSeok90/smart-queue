@@ -23,7 +23,8 @@
     "test": "npm run build:shared && npm run test -w @sq/shared && npm run test -w @sq/backend",
     "db:migrate": "npm run migrate:dev -w @sq/backend",
     "db:deploy": "npm run migrate:deploy -w @sq/backend",
-    "admin:create": "npm run admin:create -w @sq/backend --"
+    "admin:create": "npm run admin:create -w @sq/backend --",
+    "event:create": "npm run event:create -w @sq/backend --"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

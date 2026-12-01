@@ -54,3 +54,30 @@ export async function createAdmin(
     data: { username, displayName: username, role, passwordHash: await hashPassword(password) },
   });
 }
+
+let eventSeq = 0;
+
+/** 테스트용 운영 중 행사 생성 */
+export async function createActiveEvent(
+  db: Db,
+  overrides: Partial<Parameters<Db['event']['create']>[0]['data']> = {},
+) {
+  eventSeq += 1;
+  const publicId = `TestEvent${String(eventSeq).padStart(4, '0')}${'x'.repeat(9)}`.slice(0, 22);
+  const status = overrides.status ?? 'ACTIVE';
+  return db.event.create({
+    data: {
+      publicId,
+      name: '테스트 행사',
+      boothName: '테스트 부스',
+      startsAt: new Date(Date.now() - 3_600_000),
+      endsAt: new Date(Date.now() + 3_600_000),
+      consentVersion: 'v1',
+      consentText: '테스트 동의서',
+      averageServiceMinutes: 5,
+      ...overrides,
+      status,
+      activeMarker: status === 'ACTIVE' ? 1 : null,
+    },
+  });
+}
