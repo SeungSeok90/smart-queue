@@ -170,6 +170,18 @@ POST /api/public/events/Ab3.../register
 - 미방문 처리 "계속 대기"는 별도 버튼·API 없이 그대로 두는 것으로 처리 (2026-12-01 사용자 결정)
 - 취소 시 `send_cancel_message` 설정이 켜진 경우에만 CANCELLED 메시지 작업 생성. 완료·취소 시 원본 조회 토큰 암호문 삭제
 
+### Phase 5 구현 메모 (방문자 대기현황·실시간)
+
+- `GET /api/public/queue/:token` 응답: `event`(행사명·부스명·컬러·안내문), `entry`(대기번호·상태·등록시각·앞 대기 인원·예상 시간·취소 가능 여부·취소 사유), `now`(현재 호출·이용 번호). 전화번호·내부 ID 없음, `X-Robots-Tag: noindex`
+- `POST /api/public/queue/:token/cancel`: WAITING만 가능. 호출 이후는 409 + "부스 담당자에게 요청" 안내
+- 토큰 무작위 대입 방어: 같은 IP에서 없는 토큰 조회가 10분에 30회를 넘으면 그 IP의 토큰 조회(HTTP·실시간 연결)를 잠시 429로 차단
+- Socket.IO 연결 시 `auth`로 역할 전달: `{role:'admin'}`(세션 쿠키 확인), `{role:'public', publicId}`, `{role:'entry', token}`(토큰은 URL이 아닌 handshake 본문으로 전달되어 접근 로그에 남지 않음)
+- Origin이 `PUBLIC_BASE_URL` 또는 요청 Host와 다르면 연결 거부
+- 공개 room 알림에는 공개 통계(`status`)를 함께 보내 등록 화면이 재조회 없이 갱신. 호출·이용 시작 알림에만 해당 대기번호 포함
+- 개인 room에는 `queue:updated` 신호만 전송 → 화면이 0.3~1초 분산 지연 후 REST 재조회
+- 클라이언트: 연결·재연결 시 즉시 재조회, 30초 이상 연결 실패 시 10초 간격 조회로 전환, 그 외 60초 안전 갱신
+- `message:updated`는 Phase 6에서 발송 워커와 함께 연결
+
 ## 6. Webhook API
 
 | 메서드 | 경로                             | 설명                                                                                                         |

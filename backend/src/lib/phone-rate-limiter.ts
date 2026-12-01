@@ -35,6 +35,12 @@ export class KeyedRateLimiter {
     return true;
   }
 
+  /** 기록하지 않고 한도에 도달했는지만 확인 (도달했으면 true) */
+  isLimited(key: string): boolean {
+    const t = this.now();
+    return (this.hits.get(key) ?? []).filter((x) => t - x.t < this.windowMs).length >= this.limit;
+  }
+
   private prune(): void {
     const t = this.now();
     for (const [k, v] of this.hits) {

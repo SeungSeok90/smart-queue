@@ -1,4 +1,5 @@
 import './config/load-dotenv.js';
+import { createServer } from 'node:http';
 import { EnvValidationError, getEnv } from './config/env.js';
 import { createApp } from './app.js';
 import { createPrisma } from './db/prisma.js';
@@ -20,8 +21,10 @@ async function main(): Promise<void> {
   const db = createPrisma(env.DATABASE_URL, env.DATABASE_CONNECTION_LIMIT);
   await db.$queryRaw`SELECT 1`;
 
-  const { app, sessionStore } = createApp({ env, db, logger });
-  const server = app.listen(env.PORT, () => {
+  const { app, sessionStore, realtime } = createApp({ env, db, logger });
+  const server = createServer(app);
+  realtime.attach(server);
+  server.listen(env.PORT, () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, 'Smart Queue backend started');
   });
 
@@ -36,6 +39,7 @@ async function main(): Promise<void> {
   const shutdown = (signal: string) => {
     logger.info({ signal }, 'shutting down');
     clearInterval(pruneTimer);
+    void realtime.close();
     server.close(() => {
       db.$disconnect().finally(() => process.exit(0));
     });

@@ -1,13 +1,16 @@
 import type { PublicEvent, PublicStatus } from '@sq/shared';
-import { OnlineBadge } from '../components/OnlineStatus';
+import { ConnectionBadge } from '../realtime/ConnectionBadge';
+import type { ConnState } from '../realtime/useRealtime';
 
 export function PublicHeader({
   event,
   status,
+  conn,
   large = false,
 }: {
   event: PublicEvent;
   status: PublicStatus | null;
+  conn: ConnState;
   large?: boolean;
 }) {
   return (
@@ -21,7 +24,7 @@ export function PublicHeader({
             {event.boothName}
           </h1>
         </div>
-        <OnlineBadge />
+        <ConnectionBadge state={conn} />
       </div>
       <dl className={`mt-4 grid grid-cols-2 gap-3 ${large ? 'text-lg' : 'text-sm'}`}>
         <div className="rounded-xl bg-white px-4 py-3 ring-1 ring-slate-200">

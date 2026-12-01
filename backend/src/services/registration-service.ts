@@ -12,6 +12,7 @@ import { AppError } from '../lib/errors.js';
 import { KeyedRateLimiter } from '../lib/phone-rate-limiter.js';
 import { decrypt, issueQueueToken, protectPhone, type PiiKeys } from '../lib/pii-crypto.js';
 import { registrationState } from './public-event-service.js';
+import { noopNotifier, type QueueNotifier } from '../realtime/notifier.js';
 
 /** 메시지 업체가 확정되기 전까지 발송 작업은 MOCK으로 기록합니다. (Phase 6) */
 const DEFAULT_MESSAGE_PROVIDER = 'MOCK';
@@ -55,12 +56,14 @@ const CLOSED_MESSAGES = {
  */
 export class RegistrationService {
   private readonly phoneLimiter: KeyedRateLimiter;
+  private readonly notifier: QueueNotifier;
 
   constructor(
     private readonly db: Db,
     private readonly keys: PiiKeys,
-    options: { phoneLimit?: number; phoneWindowMs?: number } = {},
+    options: { phoneLimit?: number; phoneWindowMs?: number; notifier?: QueueNotifier } = {},
   ) {
+    this.notifier = options.notifier ?? noopNotifier;
     this.phoneLimiter = new KeyedRateLimiter(
       options.phoneLimit ?? 5,
       options.phoneWindowMs ?? 10 * 60_000,
@@ -96,9 +99,11 @@ export class RegistrationService {
     }
 
     try {
-      return await runInTransaction(this.db, (tx) =>
+      const result = await runInTransaction(this.db, (tx) =>
         this.registerInTx(tx, publicId, input, protectedPhone),
       );
+      this.notifier.eventChanged(publicId, 'queue:registered');
+      return result;
     } catch (err) {
       if (isUniqueViolation(err, 'uq_active_phone')) throw new AppError('DUPLICATE_ACTIVE');
       if (isUniqueViolation(err, 'uq_request')) {

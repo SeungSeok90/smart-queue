@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { PublicEvent, PublicStatus } from '@sq/shared';
+import type { PublicEvent, PublicRealtimePayload, PublicStatus } from '@sq/shared';
 import { api, ApiError } from '../api/client';
+import { useRealtime } from '../realtime/useRealtime';
 
-const STATUS_REFRESH_MS = 30_000; // 실시간 갱신(Socket.IO)은 Phase 5에서 추가
+/** 실시간 연결 보조용 안전 갱신 주기 */
+const SAFETY_REFRESH_MS = 60_000;
 
 export type LoadState =
   | { kind: 'loading' }
@@ -54,16 +56,32 @@ export function usePublicEvent(publicId: string | null) {
           if (!cancelled) setStatus(s);
         })
         .catch(() => undefined);
-    void loadStatus();
-    const timer = setInterval(() => void loadStatus(), STATUS_REFRESH_MS);
+    const timer = setInterval(() => void loadStatus(), SAFETY_REFRESH_MS);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
   }, [publicId]);
 
+  // 실시간: 서버가 보내는 공개 통계를 그대로 반영, 연결·재연결 시 재조회
+  const conn = useRealtime(
+    publicId && state.kind === 'ready' ? { role: 'public', publicId } : null,
+    {
+      onEvent: (_name, data) => {
+        const payload = data as PublicRealtimePayload | undefined;
+        if (payload?.status) setStatus(payload.status);
+      },
+      onResync: () => void refreshStatus(),
+    },
+  );
+
   // ?e= 값이 없으면 조회하지 않고 바로 "찾을 수 없음"
-  return { state: publicId ? state : ({ kind: 'not-found' } as LoadState), status, refreshStatus };
+  return {
+    state: publicId ? state : ({ kind: 'not-found' } as LoadState),
+    status,
+    refreshStatus,
+    conn,
+  };
 }
 
 export const CLOSED_REASON_TEXT: Record<NonNullable<PublicStatus['closedReason']>, string> = {

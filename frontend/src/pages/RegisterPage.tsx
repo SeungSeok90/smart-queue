@@ -11,17 +11,19 @@ import { useRegister } from '../public/useRegister';
 /** /register?e={공개ID} — QR코드로 접속하는 모바일 등록 */
 export function RegisterPage() {
   const [params] = useSearchParams();
-  const { state, status } = usePublicEvent(params.get('e'));
+  const { state, status, conn } = usePublicEvent(params.get('e'));
   if (state.kind !== 'ready') return <LoadFallback state={state} />;
-  return <MobileRegister event={state.event} status={status} />;
+  return <MobileRegister event={state.event} status={status} conn={conn} />;
 }
 
 function MobileRegister({
   event,
   status,
+  conn,
 }: {
   event: PublicEvent;
   status: ReturnType<typeof usePublicEvent>['status'];
+  conn: ReturnType<typeof usePublicEvent>['conn'];
 }) {
   const online = useOnline();
   const navigate = useNavigate();
@@ -52,7 +54,7 @@ function MobileRegister({
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col gap-4 px-4 py-6">
-      <PublicHeader event={event} status={status} />
+      <PublicHeader event={event} status={status} conn={conn} />
 
       {!online && (
         <p className="rounded-xl bg-red-50 px-4 py-3 text-red-700" role="alert">

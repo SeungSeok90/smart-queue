@@ -12,8 +12,11 @@ import { btn, Modal } from '../../components/Modal';
 import { uuidV4 } from '../../public/uuid';
 import { MessageBadge, StatusBadge } from './dashboard/Badges';
 import { formatElapsed, formatTime } from './dashboard/format';
+import { ConnectionBadge } from '../../realtime/ConnectionBadge';
+import { useRealtime } from '../../realtime/useRealtime';
 
-const REFRESH_MS = 5_000; // 실시간 갱신(Socket.IO)은 Phase 5에서 추가
+/** 실시간 연결 보조용 안전 갱신 주기 */
+const SAFETY_REFRESH_MS = 60_000;
 
 type Filter = 'ACTIVE' | 'ALL' | 'COMPLETED' | 'CANCELLED';
 type Dialog =
@@ -57,12 +60,28 @@ export function DashboardPage() {
 
   useEffect(() => {
     const first = setTimeout(() => void load(), 0);
-    const timer = setInterval(() => void load(), REFRESH_MS);
+    const timer = setInterval(() => void load(), SAFETY_REFRESH_MS);
     return () => {
       clearTimeout(first);
       clearInterval(timer);
     };
   }, [load]);
+
+  // 실시간: 변경 알림을 받으면 최신 데이터 재조회 (여러 알림이 몰리면 한 번만)
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const conn = useRealtime(
+    { role: 'admin' },
+    {
+      onEvent: () => {
+        if (pending.current) return;
+        pending.current = setTimeout(() => {
+          pending.current = null;
+          void load();
+        }, 200);
+      },
+      onResync: () => void load(),
+    },
+  );
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now() + clockOffset.current), 1000);
@@ -126,7 +145,9 @@ export function DashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm text-slate-500">{dash.event.name}</p>
-          <h1 className="text-2xl font-bold">{dash.event.boothName}</h1>
+          <h1 className="flex items-center gap-3 text-2xl font-bold">
+            {dash.event.boothName} <ConnectionBadge state={conn} />
+          </h1>
         </div>
         <div className="flex items-center gap-3">
           <span

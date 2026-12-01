@@ -15,18 +15,20 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back']
 export function KioskPage() {
   const [params] = useSearchParams();
   const publicId = params.get('e');
-  const { state, status, refreshStatus } = usePublicEvent(publicId);
+  const { state, status, refreshStatus, conn } = usePublicEvent(publicId);
   if (state.kind !== 'ready') return <LoadFallback state={state} />;
-  return <Kiosk event={state.event} status={status} refreshStatus={refreshStatus} />;
+  return <Kiosk event={state.event} status={status} conn={conn} refreshStatus={refreshStatus} />;
 }
 
 function Kiosk({
   event,
   status,
+  conn,
   refreshStatus,
 }: {
   event: PublicEvent;
   status: ReturnType<typeof usePublicEvent>['status'];
+  conn: ReturnType<typeof usePublicEvent>['conn'];
   refreshStatus: () => Promise<void>;
 }) {
   const online = useOnline();
@@ -111,7 +113,7 @@ function Kiosk({
 
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-5 px-6 py-6">
-      <PublicHeader event={event} status={status} large />
+      <PublicHeader event={event} status={status} conn={conn} large />
 
       {!online && (
         <p className="rounded-xl bg-red-50 px-4 py-3 text-xl text-red-700" role="alert">

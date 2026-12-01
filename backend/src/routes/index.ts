@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { AdminQueueController } from '../controllers/admin-queue-controller.js';
 import type { AuthController } from '../controllers/auth-controller.js';
 import type { PublicController } from '../controllers/public-controller.js';
+import type { VisitorQueueController } from '../controllers/visitor-queue-controller.js';
 import { requireAuth } from '../middleware/auth.js';
 import { requireCsrf } from '../middleware/csrf.js';
 import type { Db } from '../db/prisma.js';
@@ -51,9 +52,12 @@ export function adminRoutes(queue: AdminQueueController): Router {
 /** 공개 API (로그인·쿠키 없음) */
 export function publicRoutes(
   ctrl: PublicController,
-  limiters: { read: RequestHandler; register: RequestHandler },
+  visitor: VisitorQueueController,
+  limiters: { read: RequestHandler; register: RequestHandler; cancel: RequestHandler },
 ): Router {
   const r = Router();
+  r.get('/queue/:token', limiters.read, visitor.get);
+  r.post('/queue/:token/cancel', limiters.cancel, visitor.cancel);
   r.get('/events/:eventId', limiters.read, ctrl.getEvent);
   r.get('/events/:eventId/status', limiters.read, ctrl.getStatus);
   r.post('/events/:eventId/register', limiters.register, ctrl.register);

@@ -12,7 +12,9 @@ import { isUniqueViolation, runInTransaction, type Tx } from '../db/transaction.
 import type { Prisma } from '../generated/prisma/client.js';
 import { AppError } from '../lib/errors.js';
 import { hashPhone, protectPhone, type PiiKeys } from '../lib/pii-crypto.js';
+import { noopNotifier, type QueueNotifier } from '../realtime/notifier.js';
 import type { RegistrationService } from './registration-service.js';
+import type { RealtimeEvent } from '@sq/shared';
 
 /** 메시지 업체가 확정되기 전까지 발송 작업은 MOCK으로 기록 (Phase 6) */
 const DEFAULT_MESSAGE_PROVIDER = 'MOCK';
@@ -106,7 +108,14 @@ export class QueueService {
     private readonly db: Db,
     private readonly keys: PiiKeys,
     private readonly registration: RegistrationService,
+    private readonly notifier: QueueNotifier = noopNotifier,
   ) {}
+
+  /** 커밋 후 실시간 알림 */
+  private emit(type: RealtimeEvent, entry: AdminEntry): AdminEntry {
+    this.notifier.entryChanged(entry.id, type);
+    return entry;
+  }
 
   /** 현재 운영 중인 행사 */
   private async activeEvent() {
@@ -322,7 +331,7 @@ export class QueueService {
       await this.record(tx, ctx, 'CALL', ev.id, next.id, 'WAITING', 'CALLED', { callCount });
       return next.id;
     });
-    return this.loadEntry(this.db, id);
+    return this.emit('queue:called', await this.loadEntry(this.db, id));
   }
 
   async recall(id: number, ctx: ActionContext, expectedVersion?: number): Promise<AdminEntry> {
@@ -345,7 +354,7 @@ export class QueueService {
       );
       return { to: 'CALLED', detail: { callCount } };
     });
-    return this.loadEntry(this.db, id);
+    return this.emit('queue:called', await this.loadEntry(this.db, id));
   }
 
   async start(id: number, ctx: ActionContext, expectedVersion?: number): Promise<AdminEntry> {
@@ -356,7 +365,7 @@ export class QueueService {
       });
       return { to: 'IN_PROGRESS' };
     });
-    return this.loadEntry(this.db, id);
+    return this.emit('queue:started', await this.loadEntry(this.db, id));
   }
 
   async complete(id: number, ctx: ActionContext, expectedVersion?: number): Promise<AdminEntry> {
@@ -373,7 +382,7 @@ export class QueueService {
       });
       return { to: 'COMPLETED' };
     });
-    return this.loadEntry(this.db, id);
+    return this.emit('queue:completed', await this.loadEntry(this.db, id));
   }
 
   /** 미방문자 대기열 맨 뒤로 이동 (대기번호·등록시간 유지) */
@@ -394,7 +403,7 @@ export class QueueService {
         detail: { fromPosition: before.queuePosition, toPosition: position },
       };
     });
-    return this.loadEntry(this.db, id);
+    return this.emit('queue:reordered', await this.loadEntry(this.db, id));
   }
 
   async cancel(
@@ -423,7 +432,7 @@ export class QueueService {
       }
       return { to: 'CANCELLED', detail: { reason } };
     });
-    return this.loadEntry(this.db, id);
+    return this.emit('queue:cancelled', await this.loadEntry(this.db, id));
   }
 
   async updatePhone(
@@ -463,7 +472,7 @@ export class QueueService {
       }
       throw err;
     }
-    return this.loadEntry(this.db, id);
+    return this.emit('queue:updated', await this.loadEntry(this.db, id));
   }
 
   /** 관리자 수동 등록 (일시중지·정원 초과 중에도 허용) */
@@ -506,6 +515,7 @@ export class QueueService {
         ipHash: ctx.ipHash,
       },
     });
+    this.notifier.eventChanged(ev.publicId, 'event:status_changed');
     return { registrationEnabled: enabled };
   }
 

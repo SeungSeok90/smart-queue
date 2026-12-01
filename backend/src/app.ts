@@ -8,6 +8,11 @@ import type { Env } from './config/env.js';
 import type { Db } from './db/prisma.js';
 import { AdminQueueController } from './controllers/admin-queue-controller.js';
 import { AuthController } from './controllers/auth-controller.js';
+import { VisitorQueueController } from './controllers/visitor-queue-controller.js';
+import { KeyedRateLimiter } from './lib/phone-rate-limiter.js';
+import { NotifierProxy } from './realtime/notifier.js';
+import { Realtime } from './realtime/realtime.js';
+import { VisitorQueueService } from './services/visitor-queue-service.js';
 import { PublicController } from './controllers/public-controller.js';
 import { maskUrl } from './lib/logger.js';
 import { loadAdmin } from './middleware/auth.js';
@@ -33,11 +38,15 @@ export interface AppDeps {
   publicRateLimit?: { read: number; register: number };
   /** 같은 전화번호의 등록 시도 한도 (기본 10분에 5회) */
   phoneRateLimit?: { limit: number; windowMs: number };
+  /** 없는 조회 토큰 시도 한도 (IP당, 기본 10분에 30회) */
+  tokenMissLimit?: { limit: number; windowMs: number };
 }
 
 export interface AppInstance {
   app: Express;
   registration: RegistrationService;
+  /** Socket.IO 서버 (server.ts에서 HTTP 서버에 연결) */
+  realtime: Realtime;
   sessionStore: PrismaSessionStore;
   sessionCookieName: string;
 }
@@ -49,6 +58,7 @@ export function createApp({
   loginRateLimit = 50,
   publicRateLimit = { read: 300, register: 120 },
   phoneRateLimit = { limit: 5, windowMs: 10 * 60_000 },
+  tokenMissLimit = { limit: 30, windowMs: 10 * 60_000 },
 }: AppDeps): AppInstance {
   const app = express();
   app.disable('x-powered-by');
@@ -126,28 +136,45 @@ export function createApp({
   );
   const loginLimiter = createIpRateLimiter({ windowMs: 15 * 60_000, limit: loginRateLimit });
 
+  const notifier = new NotifierProxy();
   const registration = new RegistrationService(db, keysFromEnv(env), {
     phoneLimit: phoneRateLimit.limit,
     phoneWindowMs: phoneRateLimit.windowMs,
+    notifier,
   });
-  const publicController = new PublicController(new PublicEventService(db), registration);
+  const publicEvents = new PublicEventService(db);
+  const publicController = new PublicController(publicEvents, registration);
+  const visitorQueue = new VisitorQueueService(db, notifier);
+  const tokenMissLimiter = new KeyedRateLimiter(tokenMissLimit.limit, tokenMissLimit.windowMs);
+  const realtime = new Realtime({
+    db,
+    logger,
+    publicEvents,
+    visitorQueue,
+    sessionMiddleware,
+    allowedOrigin: env.PUBLIC_BASE_URL,
+    tokenMissLimiter,
+    trustProxy: env.TRUST_PROXY,
+  });
+  notifier.target = realtime;
 
   app.use('/api/health', healthRoutes(db));
   app.use(
     '/api/public',
-    publicRoutes(publicController, {
+    publicRoutes(publicController, new VisitorQueueController(visitorQueue, tokenMissLimiter), {
       read: createIpRateLimiter({ windowMs: 60_000, limit: publicRateLimit.read }),
       register: createIpRateLimiter({ windowMs: 60_000, limit: publicRateLimit.register }),
+      cancel: createIpRateLimiter({ windowMs: 60_000, limit: publicRateLimit.register }),
     }),
   );
   // 세션은 관리자 관련 경로에만 적용 (공개 API는 쿠키를 사용하지 않음)
   app.use(['/api/auth', '/api/admin'], sessionMiddleware, loadAdmin(users));
   app.use('/api/auth', authRoutes(authController, loginLimiter));
-  const queueService = new QueueService(db, keysFromEnv(env), registration);
+  const queueService = new QueueService(db, keysFromEnv(env), registration, notifier);
   app.use('/api/admin', adminRoutes(new AdminQueueController(queueService, env.SESSION_SECRET)));
 
   app.use('/api', apiNotFound);
   app.use(errorHandler);
 
-  return { app, registration, sessionStore, sessionCookieName };
+  return { app, registration, realtime, sessionStore, sessionCookieName };
 }

@@ -53,3 +53,52 @@ export function estimateWaitMinutes(
 ): number {
   return Math.ceil((aheadCount + (hasActiveService ? 1 : 0)) * averageServiceMinutes);
 }
+
+/** 방문자 개인 대기현황 (개인정보 없음) */
+export interface MyQueue {
+  event: {
+    name: string;
+    boothName: string;
+    primaryColor: string;
+    noticeText: string;
+    logoUrl: string | null;
+  };
+  entry: {
+    ticketNumber: number;
+    status: 'WAITING' | 'CALLED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+    registeredAt: string;
+    /** WAITING일 때만: 나보다 앞에 있는 실제 대기 인원 */
+    aheadCount: number | null;
+    /** WAITING일 때만: 예상 대기시간(분, 추정치) */
+    estimatedWaitMinutes: number | null;
+    /** 방문자가 직접 취소할 수 있는지 (WAITING만) */
+    cancellable: boolean;
+    cancelReason: 'VISITOR' | 'NO_SHOW' | 'ADMIN' | 'EVENT_CLOSED' | null;
+  };
+  now: { callingTicket: number | null; inProgressTicket: number | null };
+  serverTime: string;
+}
+
+/** 실시간 이벤트 이름 (docs/05-api.md 7절) */
+export const REALTIME_EVENTS = [
+  'queue:registered',
+  'queue:updated',
+  'queue:called',
+  'queue:started',
+  'queue:completed',
+  'queue:cancelled',
+  'queue:reordered',
+  'message:updated',
+  'event:status_changed',
+] as const;
+export type RealtimeEvent = (typeof REALTIME_EVENTS)[number];
+
+/** 공개 화면용 실시간 알림 내용 */
+export interface PublicRealtimePayload {
+  type: RealtimeEvent;
+  /** 호출·이용 시작 시에만 해당 대기번호 */
+  ticketNumber?: number;
+  status: PublicStatus | null;
+}
+
+export const QUEUE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
