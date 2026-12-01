@@ -1,0 +1,24 @@
+# 의존성 및 빌드 결과
+node_modules/
+dist/
+build/
+coverage/
+
+# 환경변수 및 비밀값 (절대 커밋 금지)
+.env
+.env.*
+!.env.example
+
+# 업로드 파일 및 로그
+uploads/
+*.log
+
+# 테스트 산출물
+playwright-report/
+test-results/
+
+# OS/에디터
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

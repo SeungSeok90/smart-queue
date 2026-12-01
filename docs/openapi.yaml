@@ -1,0 +1,551 @@
+openapi: 3.0.3
+info:
+  title: Smart Queue System API
+  version: 0.1.0-draft
+  description: |
+    Phase 1 설계 초안입니다. 상세 동작은 docs/05-api.md를 참고하십시오.
+    모든 응답은 ApiSuccess 또는 ApiError 형식을 따릅니다.
+servers:
+  - url: /api
+tags:
+  - name: public
+  - name: auth
+  - name: admin
+  - name: webhook
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-sq_sid
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+  parameters:
+    EventPublicId:
+      name: eventId
+      in: path
+      required: true
+      description: events.public_id
+      schema: { type: string, minLength: 22, maxLength: 22 }
+    QueueToken:
+      name: token
+      in: path
+      required: true
+      schema: { type: string, minLength: 43, maxLength: 43 }
+    EntryId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+  schemas:
+    ApiError:
+      type: object
+      required: [success, error]
+      properties:
+        success: { type: boolean, enum: [false] }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_ERROR
+                - INVALID_PHONE
+                - CONSENT_REQUIRED
+                - UNAUTHENTICATED
+                - FORBIDDEN
+                - CSRF_INVALID
+                - NOT_FOUND
+                - DUPLICATE_ACTIVE
+                - REREGISTER_NOT_ALLOWED
+                - QUEUE_FULL
+                - REGISTRATION_CLOSED
+                - ACTIVE_CALL_EXISTS
+                - QUEUE_EMPTY
+                - INVALID_TRANSITION
+                - STALE_STATE
+                - RECALL_LIMIT
+                - ACCOUNT_LOCKED
+                - RATE_LIMITED
+                - INTERNAL_ERROR
+            message: { type: string }
+    QueueStatus:
+      type: string
+      enum: [WAITING, CALLED, IN_PROGRESS, COMPLETED, CANCELLED]
+    RegistrationSource:
+      type: string
+      enum: [KIOSK, MOBILE, ADMIN]
+    MessageStatus:
+      type: string
+      enum: [PENDING, PROCESSING, ACCEPTED, ALIMTALK_SUCCESS, ALIMTALK_FAILED, SMS_PENDING, SMS_SUCCESS, SMS_FAILED, UNKNOWN, FAILED, SKIPPED]
+    PublicEvent:
+      type: object
+      properties:
+        name: { type: string }
+        boothName: { type: string }
+        logoUrl: { type: string, nullable: true }
+        backgroundUrl: { type: string, nullable: true }
+        primaryColor: { type: string, example: '#1D4ED8' }
+        noticeText: { type: string }
+        consentVersion: { type: string }
+        consentText: { type: string }
+        registrationOpen: { type: boolean }
+    PublicStatus:
+      type: object
+      properties:
+        waitingCount: { type: integer }
+        estimatedWaitMinutes: { type: integer }
+        callingTicket: { type: integer, nullable: true }
+        inProgressTicket: { type: integer, nullable: true }
+        registrationOpen: { type: boolean }
+    RegisterRequest:
+      type: object
+      required: [phone, consentAgreed, consentVersion, source, clientRequestId]
+      properties:
+        phone: { type: string, example: '010-1234-5678' }
+        consentAgreed: { type: boolean, enum: [true] }
+        consentVersion: { type: string }
+        source: { type: string, enum: [KIOSK, MOBILE] }
+        clientRequestId: { type: string, format: uuid }
+    RegisterResult:
+      type: object
+      properties:
+        ticketNumber: { type: integer }
+        queueToken:
+          type: string
+          description: MOBILE 등록에만 포함
+    MyQueue:
+      type: object
+      properties:
+        event: { $ref: '#/components/schemas/PublicEvent' }
+        entry:
+          type: object
+          properties:
+            ticketNumber: { type: integer }
+            status: { $ref: '#/components/schemas/QueueStatus' }
+            registeredAt: { type: string, format: date-time }
+            aheadCount: { type: integer, nullable: true }
+            estimatedWaitMinutes: { type: integer, nullable: true }
+            cancellable: { type: boolean }
+        now:
+          type: object
+          properties:
+            callingTicket: { type: integer, nullable: true }
+            inProgressTicket: { type: integer, nullable: true }
+        serverTime: { type: string, format: date-time }
+    AdminEntry:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        ticketNumber: { type: integer }
+        order: { type: integer, nullable: true, description: WAITING일 때 실제 대기 순서(1부터) }
+        phoneMasked: { type: string, example: '010-****-1234' }
+        source: { $ref: '#/components/schemas/RegistrationSource' }
+        status: { $ref: '#/components/schemas/QueueStatus' }
+        registeredAt: { type: string, format: date-time }
+        callCount: { type: integer }
+        calledAt: { type: string, format: date-time, nullable: true }
+        lastCalledAt: { type: string, format: date-time, nullable: true }
+        startedAt: { type: string, format: date-time, nullable: true }
+        lastMessageStatus: { $ref: '#/components/schemas/MessageStatus' }
+        version: { type: integer }
+    Dashboard:
+      type: object
+      properties:
+        stats:
+          type: object
+          properties:
+            total: { type: integer }
+            waiting: { type: integer }
+            called: { type: integer }
+            inProgress: { type: integer }
+            completed: { type: integer }
+            cancelled: { type: integer }
+            avgWaitMinutes: { type: number, nullable: true }
+            avgServiceMinutes: { type: number, nullable: true }
+        current: { allOf: [{ $ref: '#/components/schemas/AdminEntry' }], nullable: true }
+        registrationEnabled: { type: boolean }
+    StateChangeRequest:
+      type: object
+      properties:
+        expectedVersion: { type: integer }
+    CancelRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, enum: [NO_SHOW, ADMIN] }
+        note: { type: string, maxLength: 200 }
+        expectedVersion: { type: integer }
+    PhoneUpdateRequest:
+      type: object
+      required: [phone]
+      properties:
+        phone: { type: string }
+        expectedVersion: { type: integer }
+    ManualRegisterRequest:
+      type: object
+      required: [phone, consentAgreed]
+      properties:
+        phone: { type: string }
+        consentAgreed: { type: boolean, enum: [true], description: 담당자가 구두 동의를 확인 }
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string, format: password }
+    Me:
+      type: object
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        displayName: { type: string }
+        role: { type: string, enum: [SUPER_ADMIN, OPERATOR] }
+        csrfToken: { type: string }
+  responses:
+    Error:
+      description: 오류
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Ok:
+      description: 성공
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              success: { type: boolean, enum: [true] }
+              data: { $ref: '#/components/schemas/AdminEntry' }
+
+paths:
+  /public/events/{eventId}:
+    get:
+      tags: [public]
+      summary: 공개 행사 정보
+      parameters: [{ $ref: '#/components/parameters/EventPublicId' }]
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/PublicEvent' }
+        '404': { $ref: '#/components/responses/Error' }
+  /public/events/{eventId}/status:
+    get:
+      tags: [public]
+      summary: 공개 대기 통계
+      parameters: [{ $ref: '#/components/parameters/EventPublicId' }]
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/PublicStatus' }
+  /public/events/{eventId}/register:
+    post:
+      tags: [public]
+      summary: 대기 등록 (KIOSK, MOBILE)
+      parameters: [{ $ref: '#/components/parameters/EventPublicId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterRequest' }
+      responses:
+        '201':
+          description: 등록됨 (같은 clientRequestId 재요청 시 200 + 같은 결과)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/RegisterResult' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /public/queue/{token}:
+    get:
+      tags: [public]
+      summary: 개인 대기현황
+      parameters: [{ $ref: '#/components/parameters/QueueToken' }]
+      responses:
+        '200':
+          description: 성공
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/MyQueue' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /public/queue/{token}/cancel:
+    post:
+      tags: [public]
+      summary: 방문자 직접 취소 (WAITING만)
+      parameters: [{ $ref: '#/components/parameters/QueueToken' }]
+      responses:
+        '200': { description: 취소됨 }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /auth/login:
+    post:
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: 로그인 성공, 세션 쿠키 발급
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Error' }
+        '423': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /auth/logout:
+    post:
+      tags: [auth]
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      responses:
+        '200': { description: 로그아웃 }
+  /auth/me:
+    get:
+      tags: [auth]
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: 현재 관리자
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /admin/dashboard:
+    get:
+      tags: [admin]
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200':
+          description: 대시보드
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data: { $ref: '#/components/schemas/Dashboard' }
+  /admin/queue:
+    get:
+      tags: [admin]
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/QueueStatus' } }
+        - { name: q, in: query, description: 대기번호 또는 번호 끝 4자리 이상, schema: { type: string } }
+      responses:
+        '200':
+          description: 대기열 (실제 순서 기준 정렬)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/AdminEntry' }
+    post:
+      tags: [admin]
+      summary: 수동 등록 (source=ADMIN)
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ManualRegisterRequest' }
+      responses:
+        '201': { $ref: '#/components/responses/Ok' }
+        '409': { $ref: '#/components/responses/Error' }
+  /admin/queue/call-next:
+    post:
+      tags: [admin]
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '409': { $ref: '#/components/responses/Error' }
+  /admin/queue/{id}/recall:
+    post:
+      tags: [admin]
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/EntryId' }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StateChangeRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '409': { $ref: '#/components/responses/Error' }
+  /admin/queue/{id}/start:
+    post:
+      tags: [admin]
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/EntryId' }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StateChangeRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '409': { $ref: '#/components/responses/Error' }
+  /admin/queue/{id}/complete:
+    post:
+      tags: [admin]
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/EntryId' }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StateChangeRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '409': { $ref: '#/components/responses/Error' }
+  /admin/queue/{id}/move-to-end:
+    post:
+      tags: [admin]
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/EntryId' }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StateChangeRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '409': { $ref: '#/components/responses/Error' }
+  /admin/queue/{id}/cancel:
+    post:
+      tags: [admin]
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/EntryId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CancelRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '409': { $ref: '#/components/responses/Error' }
+  /admin/queue/{id}/phone:
+    patch:
+      tags: [admin]
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/EntryId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhoneUpdateRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /admin/messages:
+    get:
+      tags: [admin]
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: type, in: query, schema: { type: string, enum: [REGISTERED, CALLED, RECALLED, CANCELLED] } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/MessageStatus' } }
+      responses:
+        '200': { description: 발송 내역 (마스킹) }
+  /admin/settings:
+    get:
+      tags: [admin]
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: 설정 (역할에 따라 범위 다름) }
+    patch:
+      tags: [admin]
+      summary: SUPER_ADMIN 전용
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: 저장됨 }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/export:
+    get:
+      tags: [admin]
+      summary: 엑셀 다운로드 (SUPER_ADMIN)
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - { name: type, in: query, required: true, schema: { type: string, enum: [queue, messages] } }
+        - { name: unmasked, in: query, schema: { type: boolean, default: false } }
+        - { name: reason, in: query, description: unmasked=true일 때 필수, schema: { type: string } }
+      responses:
+        '200':
+          description: xlsx 파일
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '403': { $ref: '#/components/responses/Error' }
+  /admin/events:
+    post:
+      tags: [admin]
+      summary: 행사 생성 (SUPER_ADMIN)
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '201': { description: 생성됨 }
+  /admin/events/{id}/close:
+    post:
+      tags: [admin]
+      summary: 행사 종료 (SUPER_ADMIN)
+      security: [{ sessionCookie: [], csrfHeader: [] }]
+      parameters: [{ $ref: '#/components/parameters/EntryId' }]
+      responses:
+        '200': { description: 종료됨 }
+
+  /webhooks/messages/{provider}:
+    post:
+      tags: [webhook]
+      summary: 발송 업체 결과 수신 (서명 검증, 중복 무시)
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        '200': { description: 수신 }
+        '401': { description: 서명 검증 실패 }
