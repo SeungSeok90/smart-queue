@@ -4,6 +4,7 @@ import { formatPhoneInput, isValidPhone, normalizePhone, type PublicEvent } from
 import { useOnline } from '../components/OnlineStatus';
 import { ConsentBox } from '../public/ConsentBox';
 import { PublicHeader } from '../public/PublicHeader';
+import { backgroundStyle } from '../public/background';
 import { LoadFallback } from '../public/StatusScreens';
 import { CLOSED_REASON_TEXT, usePublicEvent } from '../public/usePublicEvent';
 import { useRegister } from '../public/useRegister';
@@ -53,7 +54,10 @@ function MobileRegister({
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-4 px-4 py-6">
+    <main
+      className="mx-auto flex min-h-screen max-w-md flex-col gap-4 px-4 py-6"
+      style={backgroundStyle(event.backgroundUrl)}
+    >
       <PublicHeader event={event} status={status} conn={conn} />
 
       {!online && (

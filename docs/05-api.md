@@ -196,6 +196,27 @@ POST /api/public/events/Ab3.../register
 - `POST /internal/notify` — 워커 전용, `X-Internal-Secret` 헤더 필요, 외부 공개 금지
 - 실시간 `message:updated`는 관리자 room에만 전송
 
+### Phase 7 구현 메모 (설정 — 최고관리자 전용)
+
+설계 초안의 `GET/PATCH /api/admin/settings`, `GET /api/admin/export` 등은 아래처럼 나누어 구현했습니다. 모두 `/api/admin/settings` 아래이며 OPERATOR는 403입니다.
+
+| 메서드         | 경로                                                 | 설명                                                                                                      |
+| -------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| GET·POST       | /events                                              | 행사 목록 / 생성(준비 중)                                                                                 |
+| GET·PATCH      | /events/:id                                          | 상세·수정 (종료 행사 수정 불가, 첫 등록 후 대기번호 시작값 변경 불가)                                     |
+| POST           | /events/:id/activate                                 | 운영 시작 (운영 중 행사는 1개)                                                                            |
+| POST           | /events/:id/close                                    | 운영 종료 `{password}` — 남은 대기자 EVENT_CLOSED 일괄 취소, 문자 없음                                    |
+| PUT·DELETE     | /events/:id/assets/logo\|background                  | 이미지 원문 업로드(PNG·JPG·WebP, 2MB, 파일 시그니처 검사) / 삭제                                          |
+| GET            | /events/:id/qr.png?target=register\|kiosk&download=1 | QR PNG (1024px)                                                                                           |
+| GET·PUT        | /events/:id/message-texts                            | 문자 문구 3종 (호출 문구는 재호출 공용, `{link}` 필수)                                                    |
+| GET·PATCH      | /message-settings                                    | 발송 모드·가짜 발송 시나리오·테스트 번호(해시 저장). LIVE는 `MESSAGE_LIVE_ALLOWED` + 비밀번호             |
+| POST           | /export                                              | 엑셀 `{eventId, type: queue\|messages, unmasked, reason, password}` — 비밀번호를 URL에 남기지 않도록 POST |
+| POST           | /events/:id/purge-pii, /events/:id/reset             | 종료 행사만, `{confirmName, password}`                                                                    |
+| GET·POST·PATCH | /users, /users/:id, /users/:id/password              | 계정 관리 (본인 비활성화·마지막 최고관리자 제거 금지, 비활성화·비밀번호 변경 시 세션 종료)                |
+
+- 공개 이미지: `GET /api/public/assets/:name` (파일명 형식 검사, 확장자로 형식 고정, nosniff)
+- 공개 행사 정보·대기현황 응답에 `logoUrl`, `backgroundUrl` 추가
+
 ## 6. Webhook API
 
 | 메서드 | 경로                             | 설명                                                                                                         |

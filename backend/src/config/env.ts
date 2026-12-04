@@ -40,6 +40,8 @@ const envSchema = z
     LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
     /** 워커 → backend 내부 알림·Mock 웹훅 주소 (기본: 같은 서버) */
     BACKEND_INTERNAL_URL: z.url().optional(),
+    /** 로고·배경 이미지 저장 폴더 (기본: backend/uploads) */
+    UPLOAD_DIR: z.string().min(1).optional(),
     WORKER_INTERVAL_MS: z.coerce.number().int().min(200).max(60_000).default(1000),
   })
   .transform((e) => ({

@@ -31,6 +31,7 @@ export function AdminLayout() {
               [
                 ['/admin/dashboard', '운영 대시보드'],
                 ['/admin/messages', '메시지 내역'],
+                ...(me?.role === 'SUPER_ADMIN' ? ([['/admin/settings', '설정']] as const) : []),
               ] as const
             ).map(([to, label]) => (
               <NavLink

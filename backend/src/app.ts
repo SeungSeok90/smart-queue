@@ -18,6 +18,14 @@ import { OutboxStore } from './messaging/outbox-store.js';
 import { createProviders } from './messaging/providers/index.js';
 import { MessageSettings } from './messaging/settings.js';
 import { MessageAdminService } from './services/message-admin-service.js';
+import { settingsRoutes } from './controllers/settings-controller.js';
+import { AdminUserService } from './services/admin-user-service.js';
+import { EventAdminService } from './services/event-admin-service.js';
+import { ExportService } from './services/export-service.js';
+import { MessageSettingsService } from './services/message-settings-service.js';
+import { PrivacyService } from './services/privacy-service.js';
+import { assetRoutes } from './routes/assets.js';
+import { resolveUploadDir } from './lib/assets.js';
 import { WebhookService } from './services/webhook-service.js';
 import { KeyedRateLimiter } from './lib/phone-rate-limiter.js';
 import { NotifierProxy } from './realtime/notifier.js';
@@ -198,11 +206,27 @@ export function createApp({
   app.use(['/api/auth', '/api/admin'], sessionMiddleware, loadAdmin(users));
   app.use('/api/auth', authRoutes(authController, loginLimiter));
   const queueService = new QueueService(db, keysFromEnv(env), registration, notifier);
+  const uploadDir = resolveUploadDir(env.UPLOAD_DIR);
+  const settingsRouter = settingsRoutes({
+    db,
+    events: new EventAdminService(db, notifier, env.PUBLIC_BASE_URL, uploadDir),
+    messages: new MessageSettingsService(db, keysFromEnv(env), messageSettings, {
+      liveAllowed: env.MESSAGE_LIVE_ALLOWED,
+      publicBaseUrl: env.PUBLIC_BASE_URL,
+      availableProviders: Object.keys(providers),
+    }),
+    privacy: new PrivacyService(db),
+    exporter: new ExportService(db, keysFromEnv(env)),
+    users: new AdminUserService(db, sessionStore),
+    ipHashSecret: env.SESSION_SECRET,
+  });
+  app.use('/api/public/assets', assetRoutes(uploadDir));
   app.use(
     '/api/admin',
     adminRoutes(
       new AdminQueueController(queueService, env.SESSION_SECRET),
       adminMessageRoutes(new MessageAdminService(db, outboxStore), env.SESSION_SECRET),
+      settingsRouter,
     ),
   );
 

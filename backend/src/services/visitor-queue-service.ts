@@ -1,6 +1,7 @@
 import { estimateWaitMinutes, type MyQueue } from '@sq/shared';
 import type { Db } from '../db/prisma.js';
 import { runInTransaction } from '../db/transaction.js';
+import { assetUrl } from '../lib/assets.js';
 import { AppError } from '../lib/errors.js';
 import { hashToken } from '../lib/pii-crypto.js';
 import type { QueueNotifier } from '../realtime/notifier.js';
@@ -58,7 +59,7 @@ export class VisitorQueueService {
         boothName: e.event.boothName,
         primaryColor: e.event.primaryColor,
         noticeText: e.event.noticeText,
-        logoUrl: null,
+        logoUrl: assetUrl(e.event.logoPath),
       },
       entry: {
         ticketNumber: e.ticketNumber,

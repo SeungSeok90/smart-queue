@@ -25,3 +25,6 @@ Thumbs.db
 
 # Prisma 생성 코드 (npm install 시 자동 생성)
 backend/src/generated/
+
+# 업로드된 로고·배경 이미지
+backend/uploads/

@@ -32,10 +32,15 @@ export function authRoutes(ctrl: AuthController, loginLimiter: RequestHandler): 
  * 모든 경로에 로그인과 CSRF 검사를 기본 적용합니다.
  * 대기열 운영 기능은 OPERATOR 이상이면 사용할 수 있습니다. (SUPER_ADMIN 전용 기능은 Phase 7)
  */
-export function adminRoutes(queue: AdminQueueController, messages: Router): Router {
+export function adminRoutes(
+  queue: AdminQueueController,
+  messages: Router,
+  settings: Router,
+): Router {
   const r = Router();
   r.use(requireAuth, requireCsrf);
   r.use('/messages', messages);
+  r.use('/settings', settings);
   r.get('/dashboard', queue.dashboard);
   r.get('/queue', queue.list);
   r.post('/queue', queue.manualRegister);

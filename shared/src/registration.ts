@@ -27,6 +27,7 @@ export interface PublicEvent {
   primaryColor: string;
   noticeText: string;
   logoUrl: string | null;
+  backgroundUrl: string | null;
   consentVersion: string;
   consentText: string;
   kioskResetSeconds: number;

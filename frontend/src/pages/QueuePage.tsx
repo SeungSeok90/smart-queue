@@ -134,9 +134,18 @@ export function QueuePage() {
       className={`mx-auto flex min-h-screen max-w-md flex-col gap-4 px-4 py-6 ${called ? 'bg-amber-50' : ''}`}
     >
       <header className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm text-slate-500">{event.name}</p>
-          <h1 className="text-xl font-bold">{event.boothName}</h1>
+        <div className="flex min-w-0 items-center gap-3">
+          {event.logoUrl && (
+            <img
+              src={event.logoUrl}
+              alt=""
+              className="h-10 w-auto max-w-24 shrink-0 object-contain"
+            />
+          )}
+          <div className="min-w-0">
+            <p className="text-sm text-slate-500">{event.name}</p>
+            <h1 className="text-xl font-bold">{event.boothName}</h1>
+          </div>
         </div>
         {!finished && <ConnectionBadge state={conn} />}
       </header>

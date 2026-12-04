@@ -4,6 +4,7 @@ import { formatPhoneInput, isValidPhone, PHONE_MAX_DIGITS, type PublicEvent } fr
 import { useOnline } from '../components/OnlineStatus';
 import { ConsentBox } from '../public/ConsentBox';
 import { PublicHeader } from '../public/PublicHeader';
+import { backgroundStyle } from '../public/background';
 import { LoadFallback } from '../public/StatusScreens';
 import { CLOSED_REASON_TEXT, usePublicEvent } from '../public/usePublicEvent';
 import { useRegister } from '../public/useRegister';
@@ -112,7 +113,10 @@ function Kiosk({
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-5 px-6 py-6">
+    <main
+      className="mx-auto flex min-h-screen max-w-3xl flex-col gap-5 px-6 py-6"
+      style={backgroundStyle(event.backgroundUrl)}
+    >
       <PublicHeader event={event} status={status} conn={conn} large />
 
       {!online && (

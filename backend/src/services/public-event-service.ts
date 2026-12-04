@@ -2,6 +2,7 @@ import { estimateWaitMinutes, type PublicEvent, type PublicStatus } from '@sq/sh
 import type { Db } from '../db/prisma.js';
 import type { Tx } from '../db/transaction.js';
 import type { Event } from '../generated/prisma/client.js';
+import { assetUrl } from '../lib/assets.js';
 import { AppError } from '../lib/errors.js';
 
 type Client = Db | Tx;
@@ -56,7 +57,8 @@ export class PublicEventService {
       boothName: e.boothName,
       primaryColor: e.primaryColor,
       noticeText: e.noticeText,
-      logoUrl: null, // 로고 업로드는 Phase 7
+      logoUrl: assetUrl(e.logoPath),
+      backgroundUrl: assetUrl(e.backgroundPath),
       consentVersion: e.consentVersion,
       consentText: e.consentText ?? '',
       kioskResetSeconds: e.kioskResetSeconds,
