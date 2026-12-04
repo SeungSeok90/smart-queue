@@ -21,7 +21,7 @@ export const REDACT_PATHS = [
 
 const TOKEN_PATH_PATTERNS: RegExp[] = [
   /(\/api\/public\/queue\/)[^/?#]+/g,
-  /(^|\/)(queue\/)[^/?#]+/g,
+  /(^|\/)(queue\/|q\/)[^/?#]+/g,
 ];
 
 /** URL 경로 안의 대기 조회 토큰을 [REDACTED]로 바꿉니다. */

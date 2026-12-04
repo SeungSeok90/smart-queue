@@ -85,9 +85,9 @@ export function hashToken(token: string): Bytes {
   return toBytes(createHash('sha256').update(token).digest());
 }
 
-/** 대기 조회 토큰 발급 (256비트, base64url 43자) */
+/** 대기 조회 토큰 발급 (128비트, base64url 22자 — 문자 단문에 링크를 넣기 위해 짧게) */
 export function issueQueueToken(keys: PiiKeys): IssuedToken {
-  const token = randomBytes(32).toString('base64url');
+  const token = randomBytes(16).toString('base64url');
   return { token, hash: hashToken(token), encrypted: encrypt(token, keys.tokenEncKey) };
 }
 

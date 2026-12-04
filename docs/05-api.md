@@ -65,7 +65,7 @@ POST /api/public/events/Ab3.../register
 }
 
 // MOBILE 응답
-{ "success": true, "data": { "ticketNumber": 27, "queueToken": "q8Kx…43자" } }
+{ "success": true, "data": { "ticketNumber": 27, "queueToken": "q8Kx…22자" } }
 // KIOSK 응답 (토큰 없음)
 { "success": true, "data": { "ticketNumber": 27 } }
 ```
@@ -169,6 +169,11 @@ POST /api/public/events/Ab3.../register
 - 상태 변경 요청에 `expectedVersion`을 보내면 화면에서 본 상태와 다를 때 409 `STALE_STATE`
 - 미방문 처리 "계속 대기"는 별도 버튼·API 없이 그대로 두는 것으로 처리 (2026-12-01 사용자 결정)
 - 취소 시 `send_cancel_message` 설정이 켜진 경우에만 CANCELLED 메시지 작업 생성. 완료·취소 시 원본 조회 토큰 암호문 삭제
+
+### 2026-12-04 변경 (문자 전용)
+
+- 조회 토큰은 22자(`^[A-Za-z0-9_-]{22}$`). 문자에는 짧은 화면 주소 `/q/{토큰}`을 넣고, `/queue/{토큰}`도 같은 화면으로 열림
+- 메시지 발송 상태: PENDING, PROCESSING, ACCEPTED, UNKNOWN, SMS_SUCCESS, SMS_FAILED, FAILED, SKIPPED (알림톡 상태는 확장용)
 
 ### Phase 5 구현 메모 (방문자 대기현황·실시간)
 

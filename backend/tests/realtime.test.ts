@@ -94,7 +94,7 @@ describe('실시간 연결 권한', () => {
 
   it('잘못된 조회 토큰·행사 ID로는 연결할 수 없다', async () => {
     await createActiveEvent(db);
-    await expect(client({ role: 'entry', token: 'A'.repeat(43) })).rejects.toThrow('NOT_FOUND');
+    await expect(client({ role: 'entry', token: 'A'.repeat(22) })).rejects.toThrow('NOT_FOUND');
     await expect(client({ role: 'public', publicId: 'NoSuchEventXXXXXXXXXXX' })).rejects.toThrow(
       'NOT_FOUND',
     );

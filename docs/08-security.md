@@ -48,7 +48,7 @@
 | CSRF             | SameSite=Strict + 관리자 상태 변경 요청에 `X-CSRF-Token` 헤더 검증(세션 비밀값 기반). 공개 등록 API는 쿠키를 쓰지 않으므로 해당 없음 |
 | CORS             | 같은 출처로 운영(Nginx 하나에서 제공). 개발 환경도 Vite 프록시로 같은 출처를 사용하므로 CORS를 열지 않음                             |
 | Rate Limit       | 05 문서 3절. 행사장 공용 IP를 고려해 IP 기준은 넉넉하게, 번호·토큰 기준은 엄격하게                                                   |
-| 토큰 무작위 대입 | 256비트 토큰 + IP별 404 응답 횟수 제한                                                                                               |
+| 토큰 무작위 대입 | 128비트 토큰(22자) + IP별 없는 토큰 조회 횟수 제한                                                                                   |
 | 파일 업로드      | PNG/JPEG/WebP만, 파일 시그니처 검사, 2MB 이하, 이름은 무작위로 변경, 업로드 폴더에서 실행 차단                                       |
 | Clickjacking     | `frame-ancestors 'none'`                                                                                                             |
 
@@ -62,7 +62,7 @@ Strict-Transport-Security: max-age=31536000 (운영)
 Permissions-Policy: camera=(), microphone=(), geolocation=()
 ```
 
-`/queue/*`와 `/api/public/queue/*` 경로에는 추가로 다음 헤더를 붙입니다.
+`/q/*`, `/queue/*`, `/api/public/queue/*` 경로에는 추가로 다음 헤더를 붙입니다.
 
 ```
 Cache-Control: no-store
@@ -71,14 +71,14 @@ X-Robots-Tag: noindex, nofollow
 
 ## 5. 조회 토큰 유출 방지
 
-| 경로              | 대응                                                                                                 |
-| ----------------- | ---------------------------------------------------------------------------------------------------- |
-| Nginx 접근 로그   | `map`으로 `/queue/<token>`과 `/api/public/queue/<token>`을 `/queue/[REDACTED]`로 바꾼 로그 형식 사용 |
-| 애플리케이션 로그 | pino redact로 요청 경로·헤더·본문의 토큰과 전화번호 제거                                             |
-| Referrer          | `Referrer-Policy: no-referrer`                                                                       |
-| 외부 스크립트     | 사용하지 않음 (CSP로 차단)                                                                           |
-| 브라우저 캐시     | `no-store`                                                                                           |
-| 검색엔진          | noindex, robots.txt에 `/queue/` Disallow                                                             |
+| 경로              | 대응                                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Nginx 접근 로그   | `map`으로 `/q/<token>`, `/queue/<token>`, `/api/public/queue/<token>`을 `[REDACTED]`로 바꾼 로그 형식 사용 (애플리케이션 로그는 구현 완료) |
+| 애플리케이션 로그 | pino redact로 요청 경로·헤더·본문의 토큰과 전화번호 제거                                                                                   |
+| Referrer          | `Referrer-Policy: no-referrer`                                                                                                             |
+| 외부 스크립트     | 사용하지 않음 (CSP로 차단)                                                                                                                 |
+| 브라우저 캐시     | `no-store`                                                                                                                                 |
+| 검색엔진          | noindex, robots.txt 전체 Disallow (구현 완료)                                                                                              |
 
 ## 6. 로그 정책
 

@@ -103,7 +103,7 @@ describe('개인 대기현황 조회', () => {
   it('없는 토큰·형식이 틀린 토큰은 404', async () => {
     await createActiveEvent(db);
     const { app } = buildApp(db);
-    expect((await request(app).get(`/api/public/queue/${'A'.repeat(43)}`)).status).toBe(404);
+    expect((await request(app).get(`/api/public/queue/${'A'.repeat(22)}`)).status).toBe(404);
     expect((await request(app).get('/api/public/queue/short')).status).toBe(404);
   });
 
@@ -118,11 +118,8 @@ describe('개인 대기현황 조회', () => {
     const valid = await registerMobile(app, ev.publicId, 1);
     for (let i = 0; i < 5; i++) {
       expect(
-        (
-          await request(app).get(
-            `/api/public/queue/${randomUUID().replace(/-/g, '').padEnd(43, 'x')}`,
-          )
-        ).status,
+        (await request(app).get(`/api/public/queue/${randomUUID().replace(/-/g, '').slice(0, 22)}`))
+          .status,
       ).toBe(404);
     }
     const blocked = await request(app).get(`/api/public/queue/${valid}`);
@@ -154,7 +151,7 @@ describe('방문자 직접 취소', () => {
     expect((await request(app).get(`/api/public/queue/${t}`)).body.data.entry.status).toBe(
       'CANCELLED',
     );
-    expect(await registerMobile(app, ev.publicId, 1)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(await registerMobile(app, ev.publicId, 1)).toMatch(/^[A-Za-z0-9_-]{22}$/);
   });
 
   it('호출 이후에는 직접 취소할 수 없고 담당자에게 요청하도록 안내한다', async () => {

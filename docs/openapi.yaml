@@ -34,7 +34,13 @@ components:
       name: token
       in: path
       required: true
-      schema: { type: string, minLength: 43, maxLength: 43 }
+      schema:
+        {
+          type: string,
+          minLength: 22,
+          maxLength: 22,
+          description: '128비트 조회 토큰 (base64url 22자)',
+        }
     EntryId:
       name: id
       in: path

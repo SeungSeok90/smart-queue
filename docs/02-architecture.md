@@ -84,7 +84,7 @@ smart-queue/
 | Service    | 상태 전이 검증, 트랜잭션 경계, Outbox 생성, 감사 로그, 실시간 이벤트 발행 요청 | HTTP 객체 접근      |
 | Repository | DB 쿼리, `SELECT … FOR UPDATE`                                                 | 정책 판단           |
 | Provider   | 업체 API 호출, 업체 상태 코드 → 내부 상태 변환                                 | 재시도 정책 결정    |
-| Worker     | Outbox 조회, 처리 기한(lease) 관리, 재시도, 대체 발송 판단                     | 대기열 상태 변경    |
+| Worker     | Outbox 조회, 처리 기한(lease) 관리, 결과 조회, 문자 발송(문자 전용)            | 대기열 상태 변경    |
 
 실시간 이벤트는 **트랜잭션이 커밋된 뒤에만** 발행합니다.
 

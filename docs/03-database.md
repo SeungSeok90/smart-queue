@@ -129,7 +129,7 @@ erDiagram
 | status_rank                                | TINYINT (역행 방지용)                                               |
 | expect_call_count                          | 발송 시점 검증값 (호출 메시지용)                                    |
 | expect_phone_hash                          | BINARY(32). 번호가 바뀌었으면 발송하지 않음                         |
-| channel                                    | ALIMTALK / SMS / LMS (현재 진행 중인 채널)                          |
+| channel                                    | SMS / LMS (ALIMTALK은 확장용, 현재 미사용)                          |
 | fallback_mode                              | PROVIDER / SELF / NONE                                              |
 | provider                                   | MOCK, SOLAPI …                                                      |
 | provider_message_id / provider_fallback_id | 업체 쪽 식별자                                                      |
@@ -162,18 +162,20 @@ UNIQUE(provider, webhook_event_id) → **웹훅 중복 수신 방지**
 
 ### 2.6 message_templates
 
-| 컬럼                   | 설명                                                 |
-| ---------------------- | ---------------------------------------------------- |
-| id, event_id (FK)      |                                                      |
-| message_type           | REGISTERED, CALLED, RECALLED, CANCELLED              |
-| provider               |                                                      |
-| alimtalk_template_code | 업체에 승인된 템플릿 ID                              |
-| alimtalk_body_approved | 승인된 본문 원문 (변수 자리 포함, **수정하지 않음**) |
-| variable_mapping       | JSON. 예: `{"#{대기번호}":"ticketNumber"}`           |
-| buttons                | JSON (웹링크 버튼 등, 승인된 구조 그대로)            |
-| sms_text               | 대체 문자 문구 (`{queueUrl}` 필수 포함)              |
-| is_enabled             |                                                      |
-| updated_by, updated_at |                                                      |
+> 문자 전용 운영(2026-12-04)에서는 `sms_text`만 사용합니다. 알림톡 컬럼은 확장용으로 비워 둡니다.
+
+| 컬럼                   | 설명                                                                          |
+| ---------------------- | ----------------------------------------------------------------------------- |
+| id, event_id (FK)      |                                                                               |
+| message_type           | REGISTERED, CALLED, RECALLED, CANCELLED                                       |
+| provider               |                                                                               |
+| alimtalk_template_code | 업체에 승인된 템플릿 ID                                                       |
+| alimtalk_body_approved | 승인된 본문 원문 (변수 자리 포함, **수정하지 않음**)                          |
+| variable_mapping       | JSON. 예: `{"#{대기번호}":"ticketNumber"}`                                    |
+| buttons                | JSON (웹링크 버튼 등, 승인된 구조 그대로)                                     |
+| sms_text               | 문자 문구 (REGISTERED·CALLED는 `{queueUrl}` 필수, 문자 전용 운영의 실제 문구) |
+| is_enabled             |                                                                               |
+| updated_by, updated_at |                                                                               |
 
 UNIQUE(event_id, message_type, provider)
 
@@ -242,14 +244,14 @@ UNIQUE(event_id, message_type, provider)
 
 ## 3. 전화번호와 토큰 처리 규칙
 
-| 대상        | 처리                                                                      |
-| ----------- | ------------------------------------------------------------------------- |
-| 입력 정규화 | 숫자 외 문자 제거 → `^010\d{8}$` 검사                                     |
-| 저장        | AES-256-GCM, 12바이트 무작위 IV, 키는 `PHONE_ENC_KEY`(환경변수, 32바이트) |
-| 검색·중복   | HMAC-SHA256, 키는 `PHONE_HMAC_KEY`(암호화 키와 다른 별도 키)              |
-| 표시        | `010-****-1234`                                                           |
-| 조회 토큰   | `crypto.randomBytes(32)` → base64url 43자. DB에는 SHA-256만 저장          |
-| 토큰 원본   | 메시지 URL용으로 `TOKEN_ENC_KEY`로 암호화해 보관하고, 종료 시 NULL 처리   |
+| 대상        | 처리                                                                                   |
+| ----------- | -------------------------------------------------------------------------------------- |
+| 입력 정규화 | 숫자 외 문자 제거 → `^010\d{8}$` 검사                                                  |
+| 저장        | AES-256-GCM, 12바이트 무작위 IV, 키는 `PHONE_ENC_KEY`(환경변수, 32바이트)              |
+| 검색·중복   | HMAC-SHA256, 키는 `PHONE_HMAC_KEY`(암호화 키와 다른 별도 키)                           |
+| 표시        | `010-****-1234`                                                                        |
+| 조회 토큰   | `crypto.randomBytes(16)` → base64url 22자(128비트, 문자 단문용). DB에는 SHA-256만 저장 |
+| 토큰 원본   | 메시지 URL용으로 `TOKEN_ENC_KEY`로 암호화해 보관하고, 종료 시 NULL 처리                |
 
 ## 4. 데이터 수명
 

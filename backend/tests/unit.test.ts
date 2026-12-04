@@ -52,6 +52,8 @@ describe('로그 URL 마스킹', () => {
     expect(maskUrl('/api/public/queue/abcDEF123_-xyz')).toBe('/api/public/queue/[REDACTED]');
     expect(maskUrl('/api/public/queue/abc/cancel')).toBe('/api/public/queue/[REDACTED]/cancel');
     expect(maskUrl('/queue/abc?x=1')).toBe('/queue/[REDACTED]?x=1');
+    expect(maskUrl('/q/Ab3dE9kQ2xLmP7rT5vW1yZ')).toBe('/q/[REDACTED]');
+    expect(maskUrl('/quiz/abc')).toBe('/quiz/abc');
     expect(maskUrl('/api/auth/me')).toBe('/api/auth/me');
   });
 });

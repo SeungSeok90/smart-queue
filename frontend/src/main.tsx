@@ -18,6 +18,7 @@ createRoot(document.getElementById('root')!).render(
       <Routes>
         <Route path="/kiosk" element={<KioskPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/q/:token" element={<QueuePage />} />
         <Route path="/queue/:token" element={<QueuePage />} />
         <Route
           path="/admin/*"

@@ -101,4 +101,5 @@ export interface PublicRealtimePayload {
   status: PublicStatus | null;
 }
 
-export const QUEUE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+/** 대기 조회 토큰: 128비트 무작위값, base64url 22자 (문자 단문에 맞추기 위해 짧게) */
+export const QUEUE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{22}$/;

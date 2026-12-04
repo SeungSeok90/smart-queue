@@ -45,7 +45,7 @@ function MobileRegister({
     const result = await send(digits, event.consentVersion);
     if (result?.queueToken) {
       // 뒤로 가기로 등록 화면에 돌아오지 않도록 replace
-      navigate(`/queue/${result.queueToken}`, {
+      navigate(`/q/${result.queueToken}`, {
         replace: true,
         state: { ticketNumber: result.ticketNumber },
       });

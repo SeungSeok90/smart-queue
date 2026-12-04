@@ -37,10 +37,10 @@ describe('개인정보 암호화', () => {
     );
   });
 
-  it('조회 토큰은 43자 base64url이고 매번 다르다', () => {
+  it('조회 토큰은 22자 base64url이고 매번 다르다', () => {
     const t1 = issueQueueToken(keys).token;
     const t2 = issueQueueToken(keys).token;
-    expect(t1).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(t1).toMatch(/^[A-Za-z0-9_-]{22}$/);
     expect(t1).not.toBe(t2);
   });
 

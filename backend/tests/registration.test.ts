@@ -80,13 +80,13 @@ describe('정상 등록', () => {
     });
   });
 
-  it('모바일 등록: 43자 조회 토큰을 반환하고 DB에는 해시만 저장한다', async () => {
+  it('모바일 등록: 22자 조회 토큰을 반환하고 DB에는 해시만 저장한다', async () => {
     const ev = await createActiveEvent(db);
     const { app } = buildApp(db);
     const res = await register(app, ev.publicId, { source: 'MOBILE' });
     expect(res.status).toBe(201);
     const token = res.body.data.queueToken as string;
-    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(token).toMatch(/^[A-Za-z0-9_-]{22}$/);
 
     const entry = await db.queueEntry.findFirstOrThrow();
     expect(entry.registrationSource).toBe('MOBILE');
