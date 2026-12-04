@@ -202,7 +202,7 @@ export class QueueService {
 
   async dashboard(): Promise<Dashboard> {
     const ev = await this.activeEvent();
-    const [groups, avg, currentRow] = await Promise.all([
+    const [groups, avg, currentRow, messageAlerts] = await Promise.all([
       this.db.queueEntry.groupBy({
         by: ['status'],
         where: { eventId: ev.id },
@@ -217,6 +217,9 @@ export class QueueService {
         where: { eventId: ev.id, status: { in: ['CALLED', 'IN_PROGRESS'] } },
         include: WITH_LAST_MESSAGE,
         orderBy: { lastCalledAt: 'desc' },
+      }),
+      this.db.messageOutbox.count({
+        where: { eventId: ev.id, status: { in: ['SMS_FAILED', 'FAILED', 'UNKNOWN'] } },
       }),
     ]);
     const count = (s: QueueStatus) => groups.find((g) => g.status === s)?._count._all ?? 0;
@@ -241,6 +244,7 @@ export class QueueService {
         avgServiceMinutes: toMinutes(avg[0]?.avg_service),
       },
       current: currentRow ? toAdminEntry(currentRow, null) : null,
+      messageAlerts,
       serverTime: new Date().toISOString(),
     };
   }

@@ -187,6 +187,15 @@ POST /api/public/events/Ab3.../register
 - 클라이언트: 연결·재연결 시 즉시 재조회, 30초 이상 연결 실패 시 10초 간격 조회로 전환, 그 외 60초 안전 갱신
 - `message:updated`는 Phase 6에서 발송 워커와 함께 연결
 
+### Phase 6 구현 메모 (문자 발송)
+
+- `GET /api/admin/messages?status=ALL|ALERT|PENDING|ACCEPTED|UNKNOWN|SMS_SUCCESS|SMS_FAILED|FAILED|SKIPPED&type=ALL|REGISTERED|CALLED|RECALLED|CANCELLED` — 운영 중 행사의 최근 500건, 번호 마스킹
+- `GET /api/admin/messages/:id` — 처리 기록(요청·응답·조회·웹훅·시스템) 포함, 번호·문구·링크 없음
+- `POST /api/admin/messages/:id/resolve` `{ result: 'SENT'|'FAILED' }` — 최고관리자, UNKNOWN(또는 확인 필요) 건만
+- `GET /api/admin/dashboard` 응답에 `messageAlerts`(실패·확인 필요 건수) 추가
+- `POST /internal/notify` — 워커 전용, `X-Internal-Secret` 헤더 필요, 외부 공개 금지
+- 실시간 `message:updated`는 관리자 room에만 전송
+
 ## 6. Webhook API
 
 | 메서드 | 경로                             | 설명                                                                                                         |

@@ -186,3 +186,28 @@ describe('실시간 알림 전달 범위', () => {
     expect(e.status).toMatchObject({ registrationOpen: false, closedReason: 'PAUSED' });
   });
 });
+
+describe('발송 결과 실시간 알림', () => {
+  it('워커의 내부 알림을 받으면 관리자에게만 message:updated를 보낸다', async () => {
+    const ev = await createActiveEvent(db);
+    const { cookie } = await adminLogin();
+    const t1 = await registerMobile(ev.publicId, 1);
+    const adm = await client({ role: 'admin' }, { cookie });
+    const pub = await client({ role: 'public', publicId: ev.publicId });
+    const me = await client({ role: 'entry', token: t1 });
+    const o = await db.messageOutbox.findFirstOrThrow();
+    const { INTERNAL_NOTIFY_SECRET } = process.env;
+    await request(app.app)
+      .post('/internal/notify')
+      .set('x-internal-secret', INTERNAL_NOTIFY_SECRET!)
+      .send({ outboxId: o.id });
+    await settle();
+    const m = adm.events.find((e) => e.name === 'message:updated')!.data as {
+      outboxId: number;
+      status: string;
+    };
+    expect(m).toMatchObject({ outboxId: o.id, status: 'PENDING' });
+    expect(pub.events.some((e) => e.name === 'message:updated')).toBe(false);
+    expect(me.events.some((e) => e.name === 'message:updated')).toBe(false);
+  });
+});

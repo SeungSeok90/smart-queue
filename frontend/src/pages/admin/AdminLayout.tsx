@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { OnlineBadge } from '../../components/OnlineStatus';
 
@@ -26,6 +26,24 @@ export function AdminLayout() {
         <div className="flex items-center gap-3">
           <span className="text-lg font-bold">Smart Queue</span>
           <OnlineBadge />
+          <nav className="ml-4 flex gap-1" aria-label="관리자 메뉴">
+            {(
+              [
+                ['/admin/dashboard', '운영 대시보드'],
+                ['/admin/messages', '메시지 내역'],
+              ] as const
+            ).map(([to, label]) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) =>
+                  `rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-brand text-white' : 'text-slate-600 hover:bg-slate-100'}`
+                }
+              >
+                {label}
+              </NavLink>
+            ))}
+          </nav>
         </div>
         <div className="flex items-center gap-3 text-sm">
           {me && (

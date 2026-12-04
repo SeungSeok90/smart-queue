@@ -7,6 +7,7 @@ import {
   type AdminEntry,
   type Dashboard,
 } from '@sq/shared';
+import { Link } from 'react-router-dom';
 import { api, ApiError } from '../../api/client';
 import { btn, Modal } from '../../components/Modal';
 import { uuidV4 } from '../../public/uuid';
@@ -204,6 +205,17 @@ export function DashboardPage() {
           {notice.tone === 'ok' ? '✔ ' : '⚠ '}
           {notice.text}
         </p>
+      )}
+
+      {dash.messageAlerts > 0 && (
+        <Link
+          to="/admin/messages?status=ALERT"
+          className="rounded-xl bg-red-50 px-4 py-3 font-medium text-red-700 ring-1 ring-red-200"
+          role="alert"
+        >
+          ⚠ 실패하거나 확인이 필요한 문자가 {dash.messageAlerts}건 있습니다. 방문자에게 직접 안내가
+          필요할 수 있습니다. 메시지 내역 보기 →
+        </Link>
       )}
 
       {/* 통계 */}

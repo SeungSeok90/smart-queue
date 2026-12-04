@@ -30,10 +30,10 @@ export const MESSAGE_STATUS_LABEL: Record<string, string> = {
   ALIMTALK_SUCCESS: '알림톡 성공',
   ALIMTALK_FAILED: '알림톡 실패',
   SMS_PENDING: '문자 대체 중',
-  SMS_SUCCESS: '문자 성공',
+  SMS_SUCCESS: '발송 성공',
   SMS_FAILED: '발송 실패',
   UNKNOWN: '확인 필요',
-  FAILED: '발송 실패',
+  FAILED: '발송 불가',
   SKIPPED: '발송 안 함',
 };
 
@@ -89,6 +89,8 @@ export interface Dashboard {
   stats: DashboardStats;
   /** 현재 호출 중 또는 이용 중인 방문자 (최대 1명) */
   current: AdminEntry | null;
+  /** 실패·확인 필요 메시지 수 (담당자 확인 필요) */
+  messageAlerts: number;
   serverTime: string;
 }
 
@@ -121,3 +123,53 @@ export const manualRegisterSchema = z.object({
 });
 
 export const registrationToggleSchema = z.object({ enabled: z.boolean() });
+
+/** 관리자 메시지 발송 내역 (개인정보 마스킹) */
+export interface AdminMessage {
+  id: number;
+  entryId: number;
+  ticketNumber: number;
+  phoneMasked: string;
+  type: keyof typeof MESSAGE_TYPE_LABEL;
+  trigger: 'AUTO' | 'MANUAL';
+  channel: 'SMS' | 'LMS' | 'ALIMTALK';
+  status: string;
+  attemptCount: number;
+  lastErrorCode: string | null;
+  needsReview: boolean;
+  createdAt: string;
+  finalizedAt: string | null;
+}
+
+export interface AdminMessageDetail extends AdminMessage {
+  logs: {
+    kind: string;
+    status: string | null;
+    code: string | null;
+    at: string;
+    note: string | null;
+  }[];
+}
+
+/** 확인 필요·실패 등 담당자가 봐야 하는 상태 */
+export const MESSAGE_ALERT_STATUSES = ['SMS_FAILED', 'FAILED', 'UNKNOWN'] as const;
+
+export const messageListQuerySchema = z.object({
+  status: z
+    .enum([
+      'ALL',
+      'ALERT',
+      'PENDING',
+      'PROCESSING',
+      'ACCEPTED',
+      'UNKNOWN',
+      'SMS_SUCCESS',
+      'SMS_FAILED',
+      'FAILED',
+      'SKIPPED',
+    ])
+    .default('ALL'),
+  type: z.enum(['ALL', 'REGISTERED', 'CALLED', 'RECALLED', 'CANCELLED']).default('ALL'),
+});
+
+export const messageResolveSchema = z.object({ result: z.enum(['SENT', 'FAILED']) });

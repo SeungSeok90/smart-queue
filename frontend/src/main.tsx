@@ -6,6 +6,7 @@ import { RequireAuth } from './auth/RequireAuth';
 import { AdminLayout } from './pages/admin/AdminLayout';
 import { DashboardPage } from './pages/admin/DashboardPage';
 import { LoginPage } from './pages/admin/LoginPage';
+import { MessagesPage } from './pages/admin/MessagesPage';
 import { KioskPage } from './pages/KioskPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { QueuePage } from './pages/QueuePage';
@@ -34,6 +35,7 @@ createRoot(document.getElementById('root')!).render(
                   }
                 >
                   <Route path="dashboard" element={<DashboardPage />} />
+                  <Route path="messages" element={<MessagesPage />} />
                 </Route>
                 <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
               </Routes>

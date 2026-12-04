@@ -14,7 +14,9 @@
     "migrate:deploy": "prisma migrate deploy",
     "admin:create": "tsx scripts/create-admin.ts",
     "postinstall": "prisma generate",
-    "event:create": "tsx scripts/create-event.ts"
+    "event:create": "tsx scripts/create-event.ts",
+    "worker:dev": "tsx watch src/workers/message-worker-main.ts",
+    "worker": "node dist/workers/message-worker-main.js"
   },
   "dependencies": {
     "@prisma/adapter-mariadb": "^7.10.1",

@@ -192,6 +192,25 @@ export class Realtime implements QueueNotifier {
       this.io.to(`entry:${target.entryId}`).emit('queue:updated', { type });
   }
 
+  /** 발송 결과 변경 → 관리자 화면에만 알림 (방문자에게는 보내지 않음) */
+  messageChanged(outboxId: number): void {
+    this.o.db.messageOutbox
+      .findUnique({
+        where: { id: outboxId },
+        select: { eventId: true, queueEntryId: true, status: true },
+      })
+      .then((m) => {
+        if (!m) return;
+        this.io.to(`admin:${m.eventId}`).emit('message:updated', {
+          type: 'message:updated',
+          outboxId,
+          entryId: m.queueEntryId,
+          status: m.status,
+        });
+      })
+      .catch((err: unknown) => this.o.logger.warn({ err }, 'realtime emit failed'));
+  }
+
   close(): Promise<void> {
     return new Promise((resolve) => this.io.close(() => resolve()));
   }

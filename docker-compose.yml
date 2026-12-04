@@ -42,6 +42,22 @@ services:
     depends_on:
       mysql: { condition: service_healthy }
 
+  # 문자 발송 워커 (기본: 가짜 발송 MOCK 모드)
+  worker:
+    build: { context: ., dockerfile: docker/dev.Dockerfile }
+    env_file: .env
+    environment:
+      DATABASE_URL: mysql://sq:${MYSQL_PASSWORD}@mysql:3306/smart_queue
+      BACKEND_INTERNAL_URL: http://backend:4000
+    command: >
+      sh -c "npm run build:shared &&
+             npx -w @sq/backend prisma generate &&
+             npm run worker:dev -w @sq/backend"
+    volumes:
+      - .:/app
+      - /app/node_modules
+    depends_on: [backend]
+
   frontend:
     build: { context: ., dockerfile: docker/dev.Dockerfile }
     environment:

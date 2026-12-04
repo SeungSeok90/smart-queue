@@ -9,6 +9,16 @@ import type { Db } from './db/prisma.js';
 import { AdminQueueController } from './controllers/admin-queue-controller.js';
 import { AuthController } from './controllers/auth-controller.js';
 import { VisitorQueueController } from './controllers/visitor-queue-controller.js';
+import {
+  adminMessageRoutes,
+  internalRoutes,
+  webhookRoutes,
+} from './controllers/message-controller.js';
+import { OutboxStore } from './messaging/outbox-store.js';
+import { createProviders } from './messaging/providers/index.js';
+import { MessageSettings } from './messaging/settings.js';
+import { MessageAdminService } from './services/message-admin-service.js';
+import { WebhookService } from './services/webhook-service.js';
 import { KeyedRateLimiter } from './lib/phone-rate-limiter.js';
 import { NotifierProxy } from './realtime/notifier.js';
 import { Realtime } from './realtime/realtime.js';
@@ -98,6 +108,18 @@ export function createApp({
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
+  // 발송 업체 웹훅은 서명 검증을 위해 원문(raw) 그대로 받음 → JSON 파서보다 먼저 등록
+  const messageSettings = new MessageSettings(db);
+  const providers = createProviders({
+    settings: messageSettings,
+    internalSecret: env.INTERNAL_NOTIFY_SECRET,
+  });
+  const realtimeRef: { current: Realtime | null } = { current: null };
+  const messageNotifier = {
+    messageChanged: (id: number) => realtimeRef.current?.messageChanged(id),
+  };
+  const outboxStore = new OutboxStore(db, messageNotifier);
+  app.use('/api/webhooks/messages', webhookRoutes(new WebhookService(db, outboxStore, providers)));
   app.use(express.json({ limit: '100kb' }));
 
   const users = new AdminUserRepository(db);
@@ -157,6 +179,11 @@ export function createApp({
     trustProxy: env.TRUST_PROXY,
   });
   notifier.target = realtime;
+  realtimeRef.current = realtime;
+  app.use(
+    '/internal',
+    internalRoutes(env.INTERNAL_NOTIFY_SECRET, (id) => realtime.messageChanged(id)),
+  );
 
   app.use('/api/health', healthRoutes(db));
   app.use(
@@ -171,7 +198,13 @@ export function createApp({
   app.use(['/api/auth', '/api/admin'], sessionMiddleware, loadAdmin(users));
   app.use('/api/auth', authRoutes(authController, loginLimiter));
   const queueService = new QueueService(db, keysFromEnv(env), registration, notifier);
-  app.use('/api/admin', adminRoutes(new AdminQueueController(queueService, env.SESSION_SECRET)));
+  app.use(
+    '/api/admin',
+    adminRoutes(
+      new AdminQueueController(queueService, env.SESSION_SECRET),
+      adminMessageRoutes(new MessageAdminService(db, outboxStore), env.SESSION_SECRET),
+    ),
+  );
 
   app.use('/api', apiNotFound);
   app.use(errorHandler);

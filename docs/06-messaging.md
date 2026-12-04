@@ -180,3 +180,22 @@ interface MessageProvider {
 - 문자용 **짧은 자체 도메인** 준비 (HTTPS)
 - 개인정보 동의서에 문자 발송 업체 처리위탁 반영 (D-9)
 - 정보성 안내 문구만 사용 (광고·홍보 문구 금지)
+
+## 14. Phase 6 구현 메모
+
+| 구성                 | 위치                                                                                                                               |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Provider 타입·Mock   | `backend/src/messaging/types.ts`, `providers/mock-provider.ts`                                                                     |
+| 문구·길이 판정       | `backend/src/messaging/sms-text.ts` (기본 문구, `{booth}` `{ticket}` `{link}` `{event}` 변수)                                      |
+| 상태 저장(순위 규칙) | `backend/src/messaging/outbox-store.ts`                                                                                            |
+| 발송 모드 설정       | `system_settings`: `message.mode`, `message.provider`, `message.testRecipientHashes`, `message.mockScenario` (설정 화면은 Phase 7) |
+| 워커                 | `backend/src/workers/message-worker.ts` (실행: `npm run dev:worker`)                                                               |
+| 웹훅                 | `POST /api/webhooks/messages/:provider` (원문 그대로 받아 서명 검증)                                                               |
+| 워커 → backend 알림  | `POST /internal/notify` (비밀값 헤더, 외부 공개 금지 — Phase 9 Nginx에서 차단)                                                     |
+| 관리자 API           | `GET /api/admin/messages`, `GET /api/admin/messages/:id`, `POST /api/admin/messages/:id/resolve`(최고관리자)                       |
+
+- 조회 주기: 접수 후 3초 뒤 첫 조회, 이후 30초 간격. UNKNOWN이 10분 넘게 확인되지 않으면 "확인 필요"(needs_review)
+- 처리 기한(lease) 60초, 업체 요청 제한시간 10초, 한 번에 최대 10건
+- 확인 필요 건 처리는 "발송됨/실패" 표시만 바꾸며, 다시 보내야 하면 대시보드의 재호출을 사용 (중복 발송 방지)
+- 실패·확인 필요 건이 있으면 대시보드 상단에 경고 표시 → 메시지 내역 화면으로 이동
+- 알려진 한계: 전화번호를 수정하면 이전 번호로 만든 미발송 문자는 보내지 않음(요구사항대로). 수정 후 안내가 필요하면 담당자가 구두 안내하거나 재호출

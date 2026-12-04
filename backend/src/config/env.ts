@@ -38,6 +38,9 @@ const envSchema = z
     SESSION_ABSOLUTE_HOURS: z.coerce.number().min(1).max(168).default(24),
     LOGIN_MAX_FAILURES: z.coerce.number().int().min(3).max(20).default(5),
     LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+    /** 워커 → backend 내부 알림·Mock 웹훅 주소 (기본: 같은 서버) */
+    BACKEND_INTERNAL_URL: z.url().optional(),
+    WORKER_INTERVAL_MS: z.coerce.number().int().min(200).max(60_000).default(1000),
   })
   .transform((e) => ({
     ...e,
