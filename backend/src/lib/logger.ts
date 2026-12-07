@@ -24,14 +24,19 @@ const TOKEN_PATH_PATTERNS: RegExp[] = [
   /(^|\/)(queue\/|q\/)[^/?#]+/g,
 ];
 
-/** URL 경로 안의 대기 조회 토큰을 [REDACTED]로 바꿉니다. */
+/**
+ * 로그용 URL: 경로 안의 대기 조회 토큰을 가리고, 검색어 등 개인정보가 담길 수 있는
+ * 쿼리 문자열(? 뒤)은 통째로 가립니다. (예: 관리자 전화번호 검색 ?q=010…)
+ */
 export function maskUrl(url: string): string {
-  let out = url.replace(TOKEN_PATH_PATTERNS[0]!, '$1[REDACTED]');
+  const qIndex = url.indexOf('?');
+  const pathOnly = qIndex >= 0 ? url.slice(0, qIndex) : url;
+  let out = pathOnly.replace(TOKEN_PATH_PATTERNS[0]!, '$1[REDACTED]');
   out = out.replace(
     TOKEN_PATH_PATTERNS[1]!,
     (_m, p1: string, p2: string) => `${p1}${p2}[REDACTED]`,
   );
-  return out;
+  return qIndex >= 0 ? `${out}?[REDACTED]` : out;
 }
 
 export function createLogger(level: string): Logger {

@@ -16,7 +16,11 @@
     "postinstall": "prisma generate",
     "event:create": "tsx scripts/create-event.ts",
     "worker:dev": "tsx watch src/workers/message-worker-main.ts",
-    "worker": "node dist/workers/message-worker-main.js"
+    "worker": "node dist/workers/message-worker-main.js",
+    "load:register": "tsx loadtest/register-burst.ts",
+    "load:realtime": "tsx loadtest/realtime-300.ts",
+    "load:worker": "tsx loadtest/worker-throughput.ts",
+    "check:security": "tsx loadtest/security-check.ts"
   },
   "dependencies": {
     "@prisma/adapter-mariadb": "^7.10.1",

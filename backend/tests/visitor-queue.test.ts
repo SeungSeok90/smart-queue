@@ -107,7 +107,7 @@ describe('개인 대기현황 조회', () => {
     expect((await request(app).get('/api/public/queue/short')).status).toBe(404);
   });
 
-  it('토큰 무작위 대입: 한도를 넘으면 올바른 토큰도 잠시 차단(429)', async () => {
+  it('토큰 무작위 대입: 한도를 넘으면 없는 토큰은 429, 올바른 토큰은 계속 조회된다 (행사장 공용 IP 보호)', async () => {
     const ev = await createActiveEvent(db);
     const { app } = createApp({
       env: testEnv(),
@@ -116,15 +116,15 @@ describe('개인 대기현황 조회', () => {
       tokenMissLimit: { limit: 5, windowMs: 60_000 },
     });
     const valid = await registerMobile(app, ev.publicId, 1);
-    for (let i = 0; i < 5; i++) {
-      expect(
-        (await request(app).get(`/api/public/queue/${randomUUID().replace(/-/g, '').slice(0, 22)}`))
-          .status,
-      ).toBe(404);
-    }
-    const blocked = await request(app).get(`/api/public/queue/${valid}`);
+    const guess = () =>
+      request(app).get(`/api/public/queue/${randomUUID().replace(/-/g, '').slice(0, 22)}`);
+    for (let i = 0; i < 5; i++) expect((await guess()).status).toBe(404);
+    const blocked = await guess();
     expect(blocked.status).toBe(429);
     expect(blocked.body.error.code).toBe('RATE_LIMITED');
+    expect((await guess()).status).toBe(429);
+    // 같은 IP의 다른 방문자는 정상 조회
+    expect((await request(app).get(`/api/public/queue/${valid}`)).status).toBe(200);
   });
 });
 

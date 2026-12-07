@@ -31,6 +31,8 @@ export interface WorkerDeps {
   reviewAfterMs?: number;
   sendTimeoutMs?: number;
   batchSize?: number;
+  /** 동시에 보내는 문자 수 (업체 요청 제한에 맞춰 조정) */
+  concurrency?: number;
 }
 
 const ACTIVE = ['WAITING', 'CALLED', 'IN_PROGRESS'];
@@ -50,6 +52,7 @@ export class MessageWorker {
   private readonly reviewAfterMs: number;
   private readonly sendTimeoutMs: number;
   private readonly batchSize: number;
+  private readonly concurrency: number;
 
   constructor(private readonly d: WorkerDeps) {
     this.id = d.workerId ?? `worker-${randomUUID().slice(0, 8)}`;
@@ -60,7 +63,8 @@ export class MessageWorker {
     this.pollIntervalMs = d.pollIntervalMs ?? 30_000;
     this.reviewAfterMs = d.reviewAfterMs ?? 10 * 60_000;
     this.sendTimeoutMs = d.sendTimeoutMs ?? 10_000;
-    this.batchSize = d.batchSize ?? 10;
+    this.batchSize = d.batchSize ?? 20;
+    this.concurrency = Math.max(1, d.concurrency ?? 5);
   }
 
   private later(ms: number): Date {
@@ -68,18 +72,26 @@ export class MessageWorker {
   }
 
   /** 한 번의 처리 주기 */
-  async tick(): Promise<{ processed: number; polled: number; recovered: number }> {
+  async tick(): Promise<{ processed: number; polled: number; recovered: number; more: boolean }> {
     const recovered = await this.recoverExpired();
     const ids = await this.claim();
-    for (const id of ids) {
-      try {
-        await this.process(id);
-      } catch (err) {
-        this.d.logger.error({ err, outboxId: id }, 'message process error');
-      }
-    }
+    // 동시에 concurrency건씩 발송 (각 작업은 이미 이 워커가 선점했으므로 중복 처리 없음)
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(this.concurrency, ids.length) }, async () => {
+        while (next < ids.length) {
+          const id = ids[next++]!;
+          try {
+            await this.process(id);
+          } catch (err) {
+            this.d.logger.error({ err, outboxId: id }, 'message process error');
+          }
+        }
+      }),
+    );
     const polled = await this.pollResults();
-    return { processed: ids.length, polled, recovered };
+    // 한 묶음을 꽉 채웠다면 남은 작업이 있을 가능성이 높음 → 쉬지 않고 다음 주기
+    return { processed: ids.length, polled, recovered, more: ids.length >= this.batchSize };
   }
 
   /** 처리 기한이 지난 PROCESSING 작업 복구 (워커가 중간에 종료된 경우) */
@@ -136,14 +148,15 @@ export class MessageWorker {
     return expired.length;
   }
 
-  /** 처리할 작업을 잠그고 PROCESSING으로 표시 */
+  /** 처리할 작업을 잠그고 PROCESSING으로 표시 (호출·재호출 문자를 등록 안내보다 먼저) */
   async claim(): Promise<number[]> {
     const now = this.now();
     return this.d.db.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<{ id: number }[]>`
         SELECT id FROM message_outbox
         WHERE status = 'PENDING' AND next_attempt_at <= ${now}
-        ORDER BY id LIMIT ${this.batchSize} FOR UPDATE SKIP LOCKED`;
+        ORDER BY CASE WHEN message_type IN ('CALLED', 'RECALLED') THEN 0 ELSE 1 END, id
+        LIMIT ${this.batchSize} FOR UPDATE SKIP LOCKED`;
       const ids = rows.map((r) => Number(r.id));
       if (ids.length === 0) return [];
       await tx.messageOutbox.updateMany({
@@ -205,11 +218,6 @@ export class MessageWorker {
     };
     if (!provider) return fail('PROVIDER_NOT_CONFIGURED');
     if (settings.mode === 'LIVE' && !this.d.liveAllowed) return fail('LIVE_NOT_ALLOWED');
-    const sentCount = await this.d.db.messageOutbox.count({
-      where: { eventId: job.eventId, requestSentAt: { not: null } },
-    });
-    if (sentCount >= job.event.maxMessagesPerEvent) return fail('EVENT_LIMIT');
-
     // ③ 문구 생성 (번호·토큰은 메모리에서만 복호화)
     const phone = decrypt(entry.phoneEncrypted!, this.d.keys.phoneEncKey);
     if (settings.mode === 'TEST') {
@@ -233,11 +241,21 @@ export class MessageWorker {
     });
     const channel = channelFor(text);
 
-    // ④ 업체 요청 전 기록 (이후 중단되면 재전송하지 않고 조회로 확인)
-    await this.d.db.messageOutbox.update({
-      where: { id },
-      data: { requestSentAt: this.now(), provider: provider.name, channel },
+    // ④ 행사 발송 한도 확인 + 업체 요청 전 기록을 행사 단위로 잠가 한 번에 하나씩
+    //    (동시 발송 중에도 한도를 넘지 않음. 기록 이후 중단되면 재전송하지 않고 조회로 확인)
+    const reserved = await this.d.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM events WHERE id = ${job.eventId} FOR UPDATE`;
+      const sentCount = await tx.messageOutbox.count({
+        where: { eventId: job.eventId, requestSentAt: { not: null } },
+      });
+      if (sentCount >= job.event.maxMessagesPerEvent) return false;
+      await tx.messageOutbox.update({
+        where: { id },
+        data: { requestSentAt: this.now(), provider: provider.name, channel },
+      });
+      return true;
     });
+    if (!reserved) return fail('EVENT_LIMIT');
     await this.store.log({
       outboxId: id,
       provider: provider.name,

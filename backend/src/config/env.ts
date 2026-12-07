@@ -40,8 +40,17 @@ const envSchema = z
     LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
     /** 워커 → backend 내부 알림·Mock 웹훅 주소 (기본: 같은 서버) */
     BACKEND_INTERNAL_URL: z.url().optional(),
+    /**
+     * 공개 API IP당 1분 요청 한도. 행사장 Wi-Fi는 모든 방문자가 같은 IP를 쓰므로 넉넉하게.
+     * (토큰 무작위 대입은 별도의 '없는 토큰 조회 한도'로 막음)
+     */
+    PUBLIC_READ_LIMIT_PER_MIN: z.coerce.number().int().min(1).default(300),
+    PUBLIC_QUEUE_READ_LIMIT_PER_MIN: z.coerce.number().int().min(1).default(1200),
+    PUBLIC_REGISTER_LIMIT_PER_MIN: z.coerce.number().int().min(1).default(120),
     /** 로고·배경 이미지 저장 폴더 (기본: backend/uploads) */
     UPLOAD_DIR: z.string().min(1).optional(),
+    /** 워커가 동시에 보내는 문자 수 (업체 초당 요청 제한에 맞춰 조정) */
+    WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
     WORKER_INTERVAL_MS: z.coerce.number().int().min(200).max(60_000).default(1000),
   })
   .transform((e) => ({

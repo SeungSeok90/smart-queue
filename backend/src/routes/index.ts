@@ -59,10 +59,15 @@ export function adminRoutes(
 export function publicRoutes(
   ctrl: PublicController,
   visitor: VisitorQueueController,
-  limiters: { read: RequestHandler; register: RequestHandler; cancel: RequestHandler },
+  limiters: {
+    read: RequestHandler;
+    queueRead: RequestHandler;
+    register: RequestHandler;
+    cancel: RequestHandler;
+  },
 ): Router {
   const r = Router();
-  r.get('/queue/:token', limiters.read, visitor.get);
+  r.get('/queue/:token', limiters.queueRead, visitor.get);
   r.post('/queue/:token/cancel', limiters.cancel, visitor.cancel);
   r.get('/events/:eventId', limiters.read, ctrl.getEvent);
   r.get('/events/:eventId/status', limiters.read, ctrl.getStatus);

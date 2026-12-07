@@ -104,3 +104,16 @@ export interface PublicRealtimePayload {
 
 /** 대기 조회 토큰: 128비트 무작위값, base64url 22자 (문자 단문에 맞추기 위해 짧게) */
 export const QUEUE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+
+/**
+ * 방문자 개인 실시간 알림 ('queue:me')
+ * 대기열이 바뀌면 서버가 한 번 계산해 각 방문자에게 본인 정보만 보냄 → 화면이 다시 조회할 필요 없음
+ */
+export const PERSONAL_EVENT = 'queue:me';
+export interface MyQueueLive {
+  status: MyQueue['entry']['status'];
+  aheadCount: number | null;
+  estimatedWaitMinutes: number | null;
+  cancellable: boolean;
+  now: MyQueue['now'];
+}

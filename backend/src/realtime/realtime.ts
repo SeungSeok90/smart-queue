@@ -2,12 +2,29 @@ import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import type { RequestHandler } from 'express';
 import type { Logger } from 'pino';
 import { Server, type Socket } from 'socket.io';
-import { QUEUE_TOKEN_PATTERN, type PublicRealtimePayload, type RealtimeEvent } from '@sq/shared';
+import {
+  estimateWaitMinutes,
+  PERSONAL_EVENT,
+  QUEUE_TOKEN_PATTERN,
+  type MyQueueLive,
+  type PublicRealtimePayload,
+  type RealtimeEvent,
+} from '@sq/shared';
 import type { Db } from '../db/prisma.js';
 import type { KeyedRateLimiter } from '../lib/phone-rate-limiter.js';
 import type { PublicEventService } from '../services/public-event-service.js';
 import type { VisitorQueueService } from '../services/visitor-queue-service.js';
 import type { QueueNotifier } from './notifier.js';
+
+/** 방문자 개인 정보(앞 대기 인원 등)가 바뀌는 이벤트 — 새 등록은 기존 대기자 순서에 영향 없음 */
+const PERSONAL_EVENTS: RealtimeEvent[] = [
+  'queue:called',
+  'queue:started',
+  'queue:completed',
+  'queue:cancelled',
+  'queue:reordered',
+  'event:status_changed',
+];
 
 /** 공개 화면에 호출 번호를 함께 보내는 이벤트 */
 const SHOW_TICKET: RealtimeEvent[] = ['queue:called', 'queue:started'];
@@ -123,16 +140,19 @@ export class Realtime implements QueueNotifier {
 
     if (auth.role === 'entry') {
       const ip = clientIp(socket.request, this.o.trustProxy);
-      if (this.o.tokenMissLimiter.isLimited(ip)) throw new Error('RATE_LIMITED');
       const token = typeof auth.token === 'string' ? auth.token : '';
+      let found: { entryId: number; publicId: string } | null = null;
       try {
-        if (!QUEUE_TOKEN_PATTERN.test(token)) throw new Error('NOT_FOUND');
-        const { entryId, publicId } = await this.o.visitorQueue.resolve(token);
-        await socket.join([`entry:${entryId}`, `public:${publicId}`]);
+        if (QUEUE_TOKEN_PATTERN.test(token)) found = await this.o.visitorQueue.resolve(token);
       } catch {
-        this.o.tokenMissLimiter.consume(ip);
-        throw new Error('NOT_FOUND');
+        found = null;
       }
+      if (!found) {
+        // 없는 토큰만 횟수 제한 (올바른 토큰은 공용 IP가 차단 중이어도 연결 허용)
+        const allowed = this.o.tokenMissLimiter.consume(ip);
+        throw new Error(allowed ? 'NOT_FOUND' : 'RATE_LIMITED');
+      }
+      await socket.join([`entry:${found.entryId}`, `public:${found.publicId}`]);
       return;
     }
 
@@ -174,7 +194,31 @@ export class Realtime implements QueueNotifier {
       .catch((err: unknown) => this.o.logger.warn({ err }, 'realtime emit failed'));
   }
 
-  private async broadcast(
+  /** 행사별 알림 순서 보장용 체인 */
+  private readonly chains = new Map<number, Promise<void>>();
+
+  /**
+   * 같은 행사의 알림은 하나씩 순서대로 계산·전송합니다.
+   * (먼저 계산된 옛 정보가 나중에 도착해 최신 정보를 덮어쓰는 일을 막음)
+   */
+  private broadcast(
+    eventId: number,
+    publicId: string,
+    type: RealtimeEvent,
+    target: { entryId?: number; ticketNumber?: number },
+  ): Promise<void> {
+    const prev = this.chains.get(eventId) ?? Promise.resolve();
+    const next = prev
+      .catch(() => undefined)
+      .then(() => this.broadcastNow(eventId, publicId, type, target));
+    this.chains.set(eventId, next);
+    void next.finally(() => {
+      if (this.chains.get(eventId) === next) this.chains.delete(eventId);
+    });
+    return next;
+  }
+
+  private async broadcastNow(
     eventId: number,
     publicId: string,
     type: RealtimeEvent,
@@ -190,6 +234,49 @@ export class Realtime implements QueueNotifier {
     this.io.to(`public:${publicId}`).emit(type, pub);
     if (target.entryId !== undefined)
       this.io.to(`entry:${target.entryId}`).emit('queue:updated', { type });
+    if (PERSONAL_EVENTS.includes(type)) await this.pushPersonal(eventId);
+  }
+
+  /**
+   * 연결된 방문자마다 본인 정보만 계산해 보냄 (DB 조회는 행사당 1번)
+   * 다른 방문자의 정보는 담지 않습니다.
+   */
+  private async pushPersonal(eventId: number): Promise<void> {
+    const rooms = this.io.sockets.adapter.rooms;
+    const [ev, entries] = await Promise.all([
+      this.o.db.event.findUnique({
+        where: { id: eventId },
+        select: { status: true, averageServiceMinutes: true },
+      }),
+      this.o.db.queueEntry.findMany({
+        where: { eventId, status: { in: ['WAITING', 'CALLED', 'IN_PROGRESS'] } },
+        orderBy: { queuePosition: 'asc' },
+        select: { id: true, status: true, ticketNumber: true },
+      }),
+    ]);
+    if (!ev) return;
+    const calling = entries.find((e) => e.status === 'CALLED')?.ticketNumber ?? null;
+    const inProgress = entries.find((e) => e.status === 'IN_PROGRESS')?.ticketNumber ?? null;
+    const hasActive = calling !== null || inProgress !== null;
+    const now = { callingTicket: calling, inProgressTicket: inProgress };
+    let ahead = 0;
+    for (const e of entries) {
+      const waiting = e.status === 'WAITING';
+      const room = `entry:${e.id}`;
+      if (rooms.has(room)) {
+        const payload: MyQueueLive = {
+          status: e.status,
+          aheadCount: waiting ? ahead : null,
+          estimatedWaitMinutes: waiting
+            ? estimateWaitMinutes(ahead, hasActive, ev.averageServiceMinutes)
+            : null,
+          cancellable: waiting && ev.status === 'ACTIVE',
+          now,
+        };
+        this.io.to(room).emit(PERSONAL_EVENT, payload);
+      }
+      if (waiting) ahead += 1;
+    }
   }
 
   /** 발송 결과 변경 → 관리자 화면에만 알림 (방문자에게는 보내지 않음) */

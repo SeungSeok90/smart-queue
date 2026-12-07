@@ -211,3 +211,69 @@ describe('발송 결과 실시간 알림', () => {
     expect(me.events.some((e) => e.name === 'message:updated')).toBe(false);
   });
 });
+
+describe('방문자 개인 실시간 알림 (queue:me)', () => {
+  it('호출하면 각 방문자에게 본인의 앞 대기 인원·예상 시간만 보낸다', async () => {
+    const ev = await createActiveEvent(db, { averageServiceMinutes: 4 });
+    const { post } = await adminLogin();
+    const tokens = [];
+    for (let i = 0; i < 4; i++) tokens.push(await registerMobile(ev.publicId, 10 + i));
+    const me = await Promise.all(tokens.map((t) => client({ role: 'entry', token: t })));
+
+    await post('/api/admin/queue/call-next'); // 1번 호출
+    await settle();
+    const last = (i: number) =>
+      [...me[i]!.events].reverse().find((e) => e.name === 'queue:me')?.data as Record<
+        string,
+        unknown
+      >;
+    expect(last(0)).toMatchObject({
+      status: 'CALLED',
+      aheadCount: null,
+      cancellable: false,
+      now: { callingTicket: 1 },
+    });
+    expect(last(1)).toMatchObject({
+      status: 'WAITING',
+      aheadCount: 0,
+      estimatedWaitMinutes: 4,
+      cancellable: true,
+    });
+    expect(last(3)).toMatchObject({ status: 'WAITING', aheadCount: 2, estimatedWaitMinutes: 12 });
+    // 다른 방문자의 대기번호·번호 등은 담지 않는다
+    const keys = Object.keys(last(3)).sort();
+    expect(keys).toEqual(['aheadCount', 'cancellable', 'estimatedWaitMinutes', 'now', 'status']);
+    expect(JSON.stringify(me.map((m) => m.events))).not.toMatch(/010\d{8}|phone|token/i);
+  });
+
+  it('새 등록은 기존 대기자 순서를 바꾸지 않으므로 개인 알림을 보내지 않는다', async () => {
+    const ev = await createActiveEvent(db);
+    const t1 = await registerMobile(ev.publicId, 1);
+    const me = await client({ role: 'entry', token: t1 });
+    await registerMobile(ev.publicId, 2);
+    await settle();
+    expect(me.events.some((e) => e.name === 'queue:me')).toBe(false);
+  });
+
+  it('맨 뒤로 이동하면 모든 대기자의 앞 인원이 바로 갱신된다', async () => {
+    const ev = await createActiveEvent(db);
+    const { post } = await adminLogin();
+    const t = [
+      await registerMobile(ev.publicId, 1),
+      await registerMobile(ev.publicId, 2),
+      await registerMobile(ev.publicId, 3),
+    ];
+    const me = await Promise.all(t.map((x) => client({ role: 'entry', token: x })));
+    const c = (await post('/api/admin/queue/call-next')).body.data;
+    await post(`/api/admin/queue/${c.id}/move-to-end`);
+    await settle();
+    const last = (i: number) =>
+      [...me[i]!.events].reverse().find((e) => e.name === 'queue:me')?.data as Record<
+        string,
+        unknown
+      >;
+    expect(last(0)).toMatchObject({ status: 'WAITING', aheadCount: 2 });
+    expect(last(1)).toMatchObject({ aheadCount: 0 });
+    expect(last(2)).toMatchObject({ aheadCount: 1 });
+  });
+});

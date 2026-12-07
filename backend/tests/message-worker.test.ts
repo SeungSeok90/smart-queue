@@ -362,9 +362,9 @@ describe('중복 발송 방지·재시작 복구', () => {
     await a.post(`/api/admin/queue/${c.id}/recall`);
     const h = harness();
     await h.worker.tick();
-    expect(h.mock.sent.map((s) => s.idempotencyKey)).toEqual([
-      `REGISTERED:${c.id}`,
+    expect(h.mock.sent.map((s) => s.idempotencyKey).sort()).toEqual([
       `RECALLED:${c.id}:2`,
+      `REGISTERED:${c.id}`,
     ]);
     expect(await outboxOf('CALLED')).toMatchObject({
       status: 'SKIPPED',
@@ -622,5 +622,32 @@ describe('워커 → backend 내부 알림', () => {
           .send({ outboxId: 1 })
       ).status,
     ).toBe(200);
+  });
+});
+
+describe('발송 우선순위', () => {
+  it('등록 안내가 밀려 있어도 호출 문자를 먼저 보낸다', async () => {
+    const ev = await createActiveEvent(db, { maxWaitingCount: 1000 });
+    const { app } = buildApp(db);
+    for (let i = 0; i < 30; i++) await register(app, ev.publicId, i);
+    const a = await admin(app);
+    const c = (await a.post('/api/admin/queue/call-next')).body.data;
+    const h = harness();
+    await h.worker.tick(); // 한 묶음(20건)만 처리
+    // 등록 안내 30건 뒤에 생긴 호출 문자가 첫 묶음 20건 안에 들어 있어야 함
+    expect(h.mock.sent).toHaveLength(20);
+    expect(h.mock.sent.map((s) => s.idempotencyKey)).toContain(`CALLED:${c.id}:1`);
+  });
+});
+
+describe('동시 발송 중 한도', () => {
+  it('동시에 5건씩 보내도 행사 최대 발송 건수를 넘지 않는다', async () => {
+    const ev = await createActiveEvent(db, { maxMessagesPerEvent: 3 });
+    const { app } = buildApp(db);
+    for (let i = 0; i < 12; i++) await register(app, ev.publicId, i);
+    const h = harness();
+    await Promise.all([h.worker.tick(), h.make('w2').tick()]);
+    expect(h.mock.sent).toHaveLength(3);
+    expect(await db.messageOutbox.count({ where: { lastErrorCode: 'EVENT_LIMIT' } })).toBe(9);
   });
 });

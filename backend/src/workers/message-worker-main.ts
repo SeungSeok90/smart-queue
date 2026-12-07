@@ -51,6 +51,7 @@ async function main(): Promise<void> {
     }),
     settings,
     liveAllowed: env.MESSAGE_LIVE_ALLOWED,
+    concurrency: env.WORKER_CONCURRENCY,
     notifier: httpNotifier(backendUrl, env.INTERNAL_NOTIFY_SECRET),
     logger,
   });
@@ -59,13 +60,15 @@ async function main(): Promise<void> {
   let stopping = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const loop = async () => {
+    let more = false;
     try {
       const r = await worker.tick();
+      more = r.more;
       if (r.processed || r.recovered) logger.info(r, 'message worker tick');
     } catch (err) {
       logger.error({ err }, 'message worker tick failed');
     }
-    if (!stopping) timer = setTimeout(() => void loop(), env.WORKER_INTERVAL_MS);
+    if (!stopping) timer = setTimeout(() => void loop(), more ? 0 : env.WORKER_INTERVAL_MS);
   };
   void loop();
 

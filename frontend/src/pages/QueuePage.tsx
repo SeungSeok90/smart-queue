@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { QUEUE_TOKEN_PATTERN, type MyQueue } from '@sq/shared';
+import { PERSONAL_EVENT, QUEUE_TOKEN_PATTERN, type MyQueue, type MyQueueLive } from '@sq/shared';
 import { api, ApiError } from '../api/client';
 import { btn, Modal } from '../components/Modal';
 import { ConnectionBadge } from '../realtime/ConnectionBadge';
@@ -82,7 +82,34 @@ export function QueuePage() {
       ? { role: 'entry', token }
       : null,
     {
-      onEvent: scheduleFetch,
+      onEvent: (name, data) => {
+        if (name === PERSONAL_EVENT) {
+          // 서버가 보내 준 내 정보를 그대로 반영 (다시 조회하지 않음)
+          const live = data as MyQueueLive;
+          setLoad((prev) =>
+            prev.kind === 'ready'
+              ? {
+                  kind: 'ready',
+                  data: {
+                    ...prev.data,
+                    entry: {
+                      ...prev.data.entry,
+                      status: live.status,
+                      aheadCount: live.aheadCount,
+                      estimatedWaitMinutes: live.estimatedWaitMinutes,
+                      cancellable: live.cancellable,
+                    },
+                    now: live.now,
+                  },
+                }
+              : prev,
+          );
+        } else if (name === 'queue:updated') {
+          // 내 대기 건이 바뀜 (완료·취소 등 최종 상태 포함) → 최신 정보 조회
+          scheduleFetch();
+        }
+        // 그 밖의 공개 알림(새 등록 등)은 내 순서와 무관하므로 무시
+      },
       onResync: () => void fetchNow(),
     },
   );

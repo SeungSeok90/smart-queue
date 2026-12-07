@@ -4,7 +4,7 @@
 앱 설치 없이 태블릿·스마트폰·PC 브라우저에서 사용합니다.
 
 - 설계 문서: [docs/](docs/README.md)
-- 진행 상태: **Phase 7 (행사 환경 설정) 완료**
+- 진행 상태: **Phase 8 (통합 테스트·보안 점검) 완료 — 결과: [docs/10-test-report.md](docs/10-test-report.md)**
 
 | 단계 | 내용                                      | 상태    |
 | ---- | ----------------------------------------- | ------- |
@@ -15,7 +15,7 @@
 | 5    | 실시간 대기 현황                          | ✅ 완료 |
 | 6    | 문자 발송 (Mock → 업체 확정 후 실제 연동) | ✅ 완료 |
 | 7    | 행사 환경 설정, QR, 엑셀                  | ✅ 완료 |
-| 8    | 통합 테스트 및 보안 점검                  | 예정    |
+| 8    | 통합 테스트 및 보안 점검                  | ✅ 완료 |
 | 9    | 배포 및 운영 문서                         | 예정    |
 
 ## 구성
@@ -182,6 +182,29 @@ npm run lint
 ```bash
 npm run format:check
 ```
+
+## 부하 테스트·보안 점검 스크립트
+
+테스트 전용 행사에서, **가짜 발송(MOCK) 모드**일 때만 실행하십시오. 한 컴퓨터에서 보내므로 대상 서버의 IP 요청 한도를 환경변수(`PUBLIC_*_LIMIT_PER_MIN`)로 잠시 올린 뒤 측정합니다.
+
+```bash
+LOAD_EVENT_ID=행사공개ID npm run load:register -w @sq/backend
+```
+
+```bash
+LOAD_EVENT_ID=행사공개ID LOAD_ADMIN_USER=아이디 LOAD_ADMIN_PASSWORD=비밀번호 npm run load:realtime -w @sq/backend
+```
+
+```bash
+DATABASE_URL=mysql://... npm run load:worker -w @sq/backend
+```
+
+```bash
+LOAD_EVENT_ID=행사공개ID npm run check:security -w @sq/backend
+```
+
+- 대상 주소는 `LOAD_BASE_URL`(기본 `http://127.0.0.1:4000`)로 지정합니다.
+- `check:security`에 `LOAD_RATE=1`을 붙이면 요청 한도도 점검합니다. 이때 점검한 컴퓨터의 IP는 잠시 등록이 차단됩니다.
 
 ## 보안 관련 기본 동작
 

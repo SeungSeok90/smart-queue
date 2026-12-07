@@ -217,6 +217,14 @@ POST /api/public/events/Ab3.../register
 - 공개 이미지: `GET /api/public/assets/:name` (파일명 형식 검사, 확장자로 형식 고정, nosniff)
 - 공개 행사 정보·대기현황 응답에 `logoUrl`, `backgroundUrl` 추가
 
+### Phase 8 변경 메모
+
+- 방문자 개인 실시간 알림 `queue:me` (개인 room): `{ status, aheadCount, estimatedWaitMinutes, cancellable, now }` — 호출·시작·완료·취소·맨 뒤로·행사 상태 변경 시 서버가 방문자별로 계산해 전송. 새 등록 때는 보내지 않음. 화면은 받은 값을 그대로 반영하고 REST 재조회는 연결·재연결·폴링 때만
+- 같은 행사의 실시간 알림은 순서대로 계산·전송 (옛 정보가 최신을 덮지 않음)
+- IP 요청 한도 환경변수: `PUBLIC_READ_LIMIT_PER_MIN`(300), `PUBLIC_QUEUE_READ_LIMIT_PER_MIN`(1200), `PUBLIC_REGISTER_LIMIT_PER_MIN`(120)
+- 없는 토큰 조회 한도는 **없는 토큰에만** 적용 (같은 IP의 올바른 토큰은 차단 중에도 조회·연결 가능)
+- 로그 URL은 쿼리 문자열을 기록하지 않음 (`?[REDACTED]`)
+
 ## 6. Webhook API
 
 | 메서드 | 경로                             | 설명                                                                                                         |

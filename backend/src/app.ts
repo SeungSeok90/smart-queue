@@ -53,7 +53,7 @@ export interface AppDeps {
   /** 로그인 API의 IP당 15분 요청 한도 (기본 50) */
   loginRateLimit?: number;
   /** 공개 API IP당 1분 요청 한도 (행사장 공용 IP를 고려해 넉넉하게) */
-  publicRateLimit?: { read: number; register: number };
+  publicRateLimit?: { read: number; queueRead: number; register: number };
   /** 같은 전화번호의 등록 시도 한도 (기본 10분에 5회) */
   phoneRateLimit?: { limit: number; windowMs: number };
   /** 없는 조회 토큰 시도 한도 (IP당, 기본 10분에 30회) */
@@ -74,7 +74,11 @@ export function createApp({
   db,
   logger,
   loginRateLimit = 50,
-  publicRateLimit = { read: 300, register: 120 },
+  publicRateLimit = {
+    read: env.PUBLIC_READ_LIMIT_PER_MIN,
+    queueRead: env.PUBLIC_QUEUE_READ_LIMIT_PER_MIN,
+    register: env.PUBLIC_REGISTER_LIMIT_PER_MIN,
+  },
   phoneRateLimit = { limit: 5, windowMs: 10 * 60_000 },
   tokenMissLimit = { limit: 30, windowMs: 10 * 60_000 },
 }: AppDeps): AppInstance {
@@ -198,6 +202,7 @@ export function createApp({
     '/api/public',
     publicRoutes(publicController, new VisitorQueueController(visitorQueue, tokenMissLimiter), {
       read: createIpRateLimiter({ windowMs: 60_000, limit: publicRateLimit.read }),
+      queueRead: createIpRateLimiter({ windowMs: 60_000, limit: publicRateLimit.queueRead }),
       register: createIpRateLimiter({ windowMs: 60_000, limit: publicRateLimit.register }),
       cancel: createIpRateLimiter({ windowMs: 60_000, limit: publicRateLimit.register }),
     }),

@@ -363,7 +363,7 @@ describe('요청 제한', () => {
       env: testEnv(),
       db,
       logger: createLogger('silent'),
-      publicRateLimit: { read: 1000, register: 2 },
+      publicRateLimit: { read: 1000, queueRead: 1000, register: 2 },
     });
     await register(app, ev.publicId, { phone: phoneOf(1) });
     await register(app, ev.publicId, { phone: phoneOf(2) });
