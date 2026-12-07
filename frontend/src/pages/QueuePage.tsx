@@ -104,8 +104,9 @@ export function QueuePage() {
                 }
               : prev,
           );
-        } else if (name === 'queue:updated') {
-          // 내 대기 건이 바뀜 (완료·취소 등 최종 상태 포함) → 최신 정보 조회
+        } else if (name === 'queue:updated' || name === 'event:status_changed') {
+          // 내 대기 건이 바뀜(완료·취소 등) 또는 행사 상태가 바뀜(운영 종료로 일괄 취소, 등록 일시 중지 등)
+          // → 최신 정보 조회 (드문 관리자 작업이며, 조회 시점은 분산됨)
           scheduleFetch();
         }
         // 그 밖의 공개 알림(새 등록 등)은 내 순서와 무관하므로 무시
